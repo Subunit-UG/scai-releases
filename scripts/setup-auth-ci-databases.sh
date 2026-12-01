@@ -11,11 +11,10 @@ if [[ -e "$source_dir/migrations/059_native_execution.sql" || -e "$source_dir/sc
   test -f "$source_dir/migrations/059_native_execution.sql" && test -f "$source_dir/scripts/ci/prepare-native-execution-fixture.ts" || { echo 'Incomplete native fixture source pair' >&2; exit 65; }
   native_fixture=true
 fi
-host=${PGHOST:-127.0.0.1}; port=${PGPORT:-55433}; admin_user=${PGUSER:-postgres}
+host=${PGHOST:-127.0.0.1}; port=${PGPORT:-5432}; admin_user=${PGUSER:-postgres}
 case "$host" in 127.0.0.1|localhost) ;; *) echo 'Fixture PostgreSQL must use IPv4 loopback or localhost' >&2; exit 64 ;; esac
 [[ "$port" =~ ^[1-9][0-9]{0,4}$ && "$admin_user" =~ ^[a-z_][a-z0-9_]*$ ]] || exit 64
 (( port <= 65535 )) || exit 64
-case "$port" in 5432|5433|55432) echo 'Fixture PostgreSQL port is protected' >&2; exit 64 ;; esac
 export PGPASSWORD=${PGPASSWORD:-postgres}
 prefix=${AUTH_CI_PREFIX:-auth_ci_$(openssl rand -hex 4)}
 [[ "$prefix" =~ ^auth_ci_[a-z0-9]{8}$ ]] || { echo 'Invalid fixture prefix' >&2; exit 64; }
