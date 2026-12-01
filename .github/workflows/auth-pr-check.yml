@@ -42,7 +42,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
         ports:
-          - 5432:5432
+          - 55433:5432
         options: >-
           --log-driver none
           --health-cmd pg_isready
@@ -51,6 +51,7 @@ jobs:
           --health-retries 12
     env:
       NODE_ENV: test
+      PGPORT: "55433"
       SOURCE_SHA: ${{ inputs.source_sha }}
       DATABASE_URL: postgres://release-gate:release-gate@127.0.0.1:9/release-gate
       RESEND_API_KEY: release-gate-no-network

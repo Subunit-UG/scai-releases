@@ -11,9 +11,11 @@ if [[ -e "$source_dir/migrations/059_native_execution.sql" || -e "$source_dir/sc
   test -f "$source_dir/migrations/059_native_execution.sql" && test -f "$source_dir/scripts/ci/prepare-native-execution-fixture.ts" || { echo 'Incomplete native fixture source pair' >&2; exit 65; }
   native_fixture=true
 fi
-host=${PGHOST:-127.0.0.1}; port=${PGPORT:-5432}; admin_user=${PGUSER:-postgres}
+host=${PGHOST:-127.0.0.1}; port=${PGPORT:-55433}; admin_user=${PGUSER:-postgres}
 case "$host" in 127.0.0.1|localhost) ;; *) echo 'Fixture PostgreSQL must use IPv4 loopback or localhost' >&2; exit 64 ;; esac
-[[ "$port" =~ ^[0-9]{1,5}$ && "$admin_user" =~ ^[a-z_][a-z0-9_]*$ ]] || exit 64
+[[ "$port" =~ ^[1-9][0-9]{0,4}$ && "$admin_user" =~ ^[a-z_][a-z0-9_]*$ ]] || exit 64
+(( port <= 65535 )) || exit 64
+case "$port" in 5432|5433|55432) echo 'Fixture PostgreSQL port is protected' >&2; exit 64 ;; esac
 export PGPASSWORD=${PGPASSWORD:-postgres}
 prefix=${AUTH_CI_PREFIX:-auth_ci_$(openssl rand -hex 4)}
 [[ "$prefix" =~ ^auth_ci_[a-z0-9]{8}$ ]] || { echo 'Invalid fixture prefix' >&2; exit 64; }
@@ -22,7 +24,7 @@ migration_password=$(openssl rand -hex 24); runtime_password=$(openssl rand -hex
 admin_password_encoded=$(bun -e 'process.stdout.write(encodeURIComponent(process.env.PGPASSWORD ?? ""))')
 admin_url="postgresql://${admin_user}:${admin_password_encoded}@${host}:${port}/postgres"
 psql_admin=(psql "$admin_url" -X -v ON_ERROR_STOP=1)
-databases=(test fresh upgrade workload cutover boundary atomic unknown drift account_recovery_security_test verification_code_atomicity_test)
+databases=(test fresh upgrade workload cutover boundary atomic unknown drift account_recovery_security_test verification_code_atomicity_test konto_team)
 if "$native_fixture"; then databases+=(native_execution native_bridge native_unbridged); fi
 for name in "$migrator" "$owner" "$runtime" "${databases[@]/#/${prefix}_}"; do
   collision=$("${psql_admin[@]}" -v name="$name" -At <<'SQL'
@@ -48,7 +50,7 @@ runtime_url="postgresql://${runtime}:${runtime_password}@${host}:${port}"
 export DATABASE_MIGRATION_ROLE=$migrator DATABASE_OWNER_ROLE=$owner DATABASE_RUNTIME_ROLE=$runtime
 run_migration() { DATABASE_MIGRATION_URL="${migration_url}/${prefix}_$1" env -u DATABASE_URL -u DATABASE_RUNTIME_URL bun "$source_dir/src/cli/migrate.ts"; }
 prepare() { DATABASE_MIGRATION_URL="${migration_url}/${prefix}_$1" env -u DATABASE_URL -u DATABASE_RUNTIME_URL bun "$source_dir/scripts/ci/prepare-migration-fixture.ts" "$2"; }
-for suffix in test fresh workload cutover boundary account_recovery_security_test verification_code_atomicity_test; do run_migration "$suffix"; done
+for suffix in test fresh workload cutover boundary account_recovery_security_test verification_code_atomicity_test konto_team; do run_migration "$suffix"; done
 prepare upgrade 35
 psql "${migration_url}/${prefix}_upgrade" -X -v ON_ERROR_STOP=1 -f "$source_dir/scripts/ci/seed-legacy-upgrade.sql"
 run_migration upgrade
@@ -85,6 +87,8 @@ AUTH_CI_FRESH_RUNTIME_URL=${runtime_url}/${prefix}_fresh
 AUTH_CI_SECURITY_RUNTIME_URL=${runtime_url}/${prefix}_account_recovery_security_test
 AUTH_CI_SECURITY_MIGRATION_URL=${migration_url}/${prefix}_account_recovery_security_test
 AUTH_CI_VERIFICATION_RUNTIME_URL=${runtime_url}/${prefix}_verification_code_atomicity_test
+KONTO_TEAM_DB_URL=${admin_url%/postgres}/${prefix}_konto_team
+AUTH_CI_KONTO_TEAM_RUNTIME_URL=${runtime_url}/${prefix}_konto_team
 AUTH_MOCO_PURCHASE_V2_RUNTIME_URL=${runtime_url}/${prefix}_upgrade
 AUTH_WORKLOAD_TEST_DATABASE_URL=${runtime_url}/${prefix}_workload
 AUTH_CUTOVER_TEST_DATABASE_URL=${runtime_url}/${prefix}_cutover
