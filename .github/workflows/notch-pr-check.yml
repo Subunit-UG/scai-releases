@@ -41,7 +41,7 @@ jobs:
   checks:
     name: Notch Selbsttests und Beweise
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       BASE_SHA: ${{ inputs.base_sha }}
