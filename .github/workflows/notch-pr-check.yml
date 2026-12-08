@@ -95,6 +95,26 @@ jobs:
           git remote remove origin
           echo "PASS notch-base-fetch"
 
+      # Diagnose fuer den wackeligen Schritt update-logic: nur mit Einmal-Schluessel, vor den Pruefschritten
+      # (gleiche Bedingungen wie dort: erster Swift-Bau auf frischem Runner). Ganze Ausgabe nur verschluesselt;
+      # beeinflusst das Ergebnis des Laufs nicht. retire_when: Ursache von update-logic behoben und belegt.
+      - name: Diagnose update-logic roh (nur mit Einmal-Schluessel)
+        if: inputs.diagnostic_public_key_base64 != ''
+        continue-on-error: true
+        working-directory: private/subunit-notch
+        shell: bash
+        run: |
+          set -uo pipefail
+          test -f scripts/update-tests.sh || exit 0
+          diag_dir="$RUNNER_TEMP/notch-diagnostics"; mkdir -p "$diag_dir"
+          for i in 1 2 3; do
+            rm -rf .build/update-tests
+            SCAI_ENCRYPTED_DIAGNOSTIC_PATH="$diag_dir/update-logic-roh-$i.envelope.json" \
+            SCAI_ENCRYPTED_DIAGNOSTIC_PUBLIC_KEY_BASE64="$DIAG_KEY" \
+              bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "notch-update-logic-roh-$i" \
+              bash scripts/update-tests.sh swift || true
+          done
+
       - name: Pruefschritte
         working-directory: private/subunit-notch
         shell: bash
@@ -125,7 +145,7 @@ jobs:
           [ "$failed" -eq 0 ]
 
       - name: Verschluesselte Fehlerprotokolle hochladen
-        if: (failure() || cancelled()) && inputs.diagnostic_public_key_base64 != ''
+        if: always() && inputs.diagnostic_public_key_base64 != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, immutable
         with:
           name: notch-diagnostics-${{ inputs.source_sha }}
