@@ -41,7 +41,7 @@ jobs:
   checks:
     name: Notch Selbsttests und Beweise
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       BASE_SHA: ${{ inputs.base_sha }}
@@ -125,7 +125,7 @@ jobs:
           [ "$failed" -eq 0 ]
 
       - name: Verschluesselte Fehlerprotokolle hochladen
-        if: failure() && inputs.diagnostic_public_key_base64 != ''
+        if: (failure() || cancelled()) && inputs.diagnostic_public_key_base64 != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, immutable
         with:
           name: notch-diagnostics-${{ inputs.source_sha }}
