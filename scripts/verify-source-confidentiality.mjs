@@ -1020,6 +1020,7 @@ export function validateSourceConfidentiality(workflows, assetSelector) {
   require(auth.includes("if: failure() && inputs.diagnostic_public_key_base64 != ''"), "auth-pr-check.yml: diagnostic upload requires failure and an explicit public key");
   const authCleanup = auth.slice(auth.indexOf("      - name: Ephemere JWT-Testschluessel entfernen"));
   require(authCleanup.includes("if: always()") && ["jwt-private.pem", "jwt-public.pem", "auth-cutover-discovery-private.pem", "auth-cutover-discovery-public.pem"].every(file => authCleanup.includes(file)), "auth-pr-check.yml: both generated key families require unconditional cleanup");
+  require(authCleanup.includes('rm -f -- "$AUTH_APPLE_DB_ENV_FILE"'), "auth-pr-check.yml: the billing probe env file requires unconditional cleanup");
   const authArtifacts = [...auth.matchAll(/uses:\s*actions\/upload-artifact@[0-9a-f]{40}[^]*?(?=\n      - name:|$)/g)];
   require(authArtifacts.length === 1 && /^\s+path: \$\{\{ runner.temp \}\}\/auth-diagnostic\.json$/m.test(authArtifacts[0]?.[0] ?? ""), "auth-pr-check.yml: artifacts must contain only the encrypted diagnostic envelope");
 
