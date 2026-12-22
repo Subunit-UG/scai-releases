@@ -136,6 +136,7 @@ const CANONICAL_SOURCES = {
   "subunit-scai": "Subunit-UG/scai-app", echo: "Subunit-UG/echo-server", "subunit-notch": "Subunit-UG/mac-notch",
   "notch-zentrale": "Subunit-UG/notch-zentrale",
   "sonar-tauri": "Subunit-UG/sonar-tauri", "bridge-tauri": "Subunit-UG/bridge-tauri", "trace-tauri": "Subunit-UG/trace-tauri",
+  "os-app": "Subunit-UG/os-app",
 };
 for (const [component, repository] of Object.entries(CANONICAL_SOURCES)) test(`Org-Umzug: ${component} nur über ${repository}`, () => {
   const name = repository.split("/")[1];
