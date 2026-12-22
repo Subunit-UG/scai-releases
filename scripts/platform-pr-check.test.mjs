@@ -62,3 +62,10 @@ test("inputs reach the shell only as environment variables", () => {
   assert.ok(scripts.length >= 4);
   for (const script of scripts) assert.doesNotMatch(script, /\$\{\{/);
 });
+
+test("full ancestry is fetched only for the two components whose tests need it", () => {
+  const [, full, shallow] = checkout.split('  bash "$script_dir/run-confidential.sh" "checkout-$component-fetch" \\\n');
+  assert.match(checkout, /^if \[ "\$component" = echo \] \|\| \[ "\$component" = vault-store \]; then$/m);
+  assert.ok(full.startsWith('    git -C "$destination" fetch origin "$source_sha"\nelse\n'));
+  assert.ok(shallow.startsWith('    git -C "$destination" fetch --depth 1 origin "$source_sha"\nfi\n'));
+});
