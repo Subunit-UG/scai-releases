@@ -103,3 +103,8 @@ jobs:
         env:
           SOURCE_DEPLOY_KEY: ${{ secrets.STORE_SOURCE_DEPLOY_KEY }}
         run: bash scripts/probe-deploy-key.sh STORE_SOURCE_DEPLOY_KEY Subunit-UG/subunit-store
+      - name: OS_APP_SOURCE_DEPLOY_KEY → Subunit-UG/os-app
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.OS_APP_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh OS_APP_SOURCE_DEPLOY_KEY Subunit-UG/os-app
