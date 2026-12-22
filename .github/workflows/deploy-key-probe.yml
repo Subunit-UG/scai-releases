@@ -78,3 +78,28 @@ jobs:
         env:
           SOURCE_DEPLOY_KEY: ${{ secrets.TRACE_SOURCE_DEPLOY_KEY }}
         run: bash scripts/probe-deploy-key.sh TRACE_SOURCE_DEPLOY_KEY Subunit-UG/trace-tauri
+      - name: WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-workspace-console
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY Subunit-UG/infra-workspace-console
+      - name: ADMIN_CONSOLE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-admin-console
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.ADMIN_CONSOLE_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh ADMIN_CONSOLE_SOURCE_DEPLOY_KEY Subunit-UG/infra-admin-console
+      - name: MAIL_SOURCE_DEPLOY_KEY → Subunit-UG/infra-mail
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.MAIL_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh MAIL_SOURCE_DEPLOY_KEY Subunit-UG/infra-mail
+      - name: VAULT_STORE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-vault-store
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.VAULT_STORE_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh VAULT_STORE_SOURCE_DEPLOY_KEY Subunit-UG/infra-vault-store
+      - name: STORE_SOURCE_DEPLOY_KEY → Subunit-UG/subunit-store
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.STORE_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh STORE_SOURCE_DEPLOY_KEY Subunit-UG/subunit-store

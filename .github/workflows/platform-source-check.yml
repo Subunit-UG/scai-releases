@@ -1,0 +1,90 @@
+# Gemeinsame Schritte für platform-pr-check.yml, nicht einzeln auslösbar. Was geprüft wird, bestimmt das private Repo in
+# scripts/ci/pruefung.sh am geprüften Commit. Alle Ausgaben daraus laufen durch run-confidential.sh.
+
+name: Platform source check (called)
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        required: true
+        type: string
+      repository:
+        required: true
+        type: string
+      source_sha:
+        required: true
+        type: string
+      diagnostic_public_key_base64:
+        required: false
+        default: ""
+        type: string
+    secrets:
+      CHECKOUT_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Prüfung am exakten Commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPONENT: ${{ inputs.component }}
+      REPOSITORY: ${{ inputs.repository }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - name: Öffentliche Gate-Tools auschecken
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2, immutable
+        with:
+          path: gate
+          persist-credentials: false
+      - name: Commit-Pin prüfen
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$SOURCE_SHA" | grep -Eq '^[0-9a-f]{40}$'
+          echo "PASS source-pin (component=$COMPONENT, source-sha=$SOURCE_SHA)"
+      # Fremde Actions laufen vor dem privaten Checkout, danach nur noch Skripte aus diesem Repo und aus der Quelle.
+      - name: Gepinntes Bun einrichten
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2, immutable
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - name: Gepinntes Node einrichten
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4, immutable
+        with:
+          node-version: 22.23.4
+      - name: Quelle exakt und read-only auschecken
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.CHECKOUT_KEY }}
+        run: bash gate/scripts/checkout-private-source.sh "$COMPONENT" "$REPOSITORY" "$SOURCE_SHA"
+      - name: Prüfung der Quelle ausführen
+        id: checks
+        shell: bash
+        env:
+          SCAI_ENCRYPTED_DIAGNOSTIC_PUBLIC_KEY_BASE64: ${{ inputs.diagnostic_public_key_base64 }}
+          SCAI_ENCRYPTED_DIAGNOSTIC_PATH: ${{ inputs.diagnostic_public_key_base64 != '' && format('{0}/platform-diagnostic.json', runner.temp) || '' }}
+        run: |
+          set -euo pipefail
+          cd "private/$COMPONENT"
+          if [ ! -f scripts/ci/pruefung.sh ] || [ -L scripts/ci/pruefung.sh ]; then
+            echo "::error::Dieser Commit hat noch kein Prüfskript."
+            exit 66
+          fi
+          bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh
+          echo "PASS $COMPONENT-checks (source-sha=$SOURCE_SHA)"
+      - name: Verschlüsselte Diagnostik sichern
+        if: failure() && steps.checks.outcome == 'failure' && inputs.diagnostic_public_key_base64 != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, immutable
+        with:
+          name: ${{ inputs.component }}-encrypted-diagnostic-${{ inputs.source_sha }}
+          path: ${{ runner.temp }}/platform-diagnostic.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Temporären privaten Checkout entfernen
+        if: always()
+        shell: bash
+        run: rm -rf -- "$GITHUB_WORKSPACE/private"

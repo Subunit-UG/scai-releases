@@ -29,6 +29,11 @@ case "$secret:$repository" in
   SONAR_SOURCE_DEPLOY_KEY:Subunit-UG/sonar-tauri) ;;
   BRIDGE_SOURCE_DEPLOY_KEY:Subunit-UG/bridge-tauri) ;;
   TRACE_SOURCE_DEPLOY_KEY:Subunit-UG/trace-tauri) ;;
+  WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY:Subunit-UG/infra-workspace-console) ;;
+  ADMIN_CONSOLE_SOURCE_DEPLOY_KEY:Subunit-UG/infra-admin-console) ;;
+  MAIL_SOURCE_DEPLOY_KEY:Subunit-UG/infra-mail) ;;
+  VAULT_STORE_SOURCE_DEPLOY_KEY:Subunit-UG/infra-vault-store) ;;
+  STORE_SOURCE_DEPLOY_KEY:Subunit-UG/subunit-store) ;;
   *)
     echo "secret/repository is not allowlisted" >&2
     exit 64

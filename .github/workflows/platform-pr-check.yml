@@ -1,0 +1,93 @@
+# SHA-gebundener PR-Check für private Quell-Repos ohne eigene CI-Minuten. Nur von Hand auslösbar, genau eine
+# Komponente je Lauf. Jeder Job reicht nur den Lesezugang seines eigenen Repos weiter; die Schritte stehen einmal in
+# platform-source-check.yml. Der Quellcode bleibt flüchtig und wird nie veröffentlicht.
+
+name: Platform PR Check (private source)
+run-name: "${{ inputs.component }} PR Check ${{ inputs.source_sha }}"   # Titel endet auf dem geprüften SHA
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: "Komponente"
+        required: true
+        type: choice
+        options:
+          - workspace-console
+          - admin-console
+          - mail
+          - vault-store
+          - store
+      source_sha:
+        description: "Vollständiger Commit-SHA"
+        required: true
+        type: string
+      diagnostic_public_key_base64:
+        description: "Optionaler einmaliger RSA-3072+-Public-Key im PEM-Base64-Format für verschlüsselte private Fehlerdiagnostik"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-pr-check-${{ inputs.component }}-${{ inputs.source_sha }}
+  cancel-in-progress: true
+
+jobs:
+  workspace-console:
+    name: workspace-console
+    if: inputs.component == 'workspace-console'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: workspace-console
+      repository: git@github.com:Subunit-UG/infra-workspace-console.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY }}
+  admin-console:
+    name: admin-console
+    if: inputs.component == 'admin-console'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: admin-console
+      repository: git@github.com:Subunit-UG/infra-admin-console.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.ADMIN_CONSOLE_SOURCE_DEPLOY_KEY }}
+  mail:
+    name: mail
+    if: inputs.component == 'mail'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: mail
+      repository: git@github.com:Subunit-UG/infra-mail.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.MAIL_SOURCE_DEPLOY_KEY }}
+  vault-store:
+    name: vault-store
+    if: inputs.component == 'vault-store'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: vault-store
+      repository: git@github.com:Subunit-UG/infra-vault-store.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.VAULT_STORE_SOURCE_DEPLOY_KEY }}
+  store:
+    name: store
+    if: inputs.component == 'store'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: store
+      repository: git@github.com:Subunit-UG/subunit-store.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.STORE_SOURCE_DEPLOY_KEY }}

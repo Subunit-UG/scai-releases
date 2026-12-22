@@ -56,6 +56,11 @@ case "$component:$source_repo" in
   sonar-tauri:git@github.com:Subunit-UG/sonar-tauri.git) ;;
   bridge-tauri:git@github.com:Subunit-UG/bridge-tauri.git) ;;
   trace-tauri:git@github.com:Subunit-UG/trace-tauri.git) ;;
+  workspace-console:git@github.com:Subunit-UG/infra-workspace-console.git) ;;
+  admin-console:git@github.com:Subunit-UG/infra-admin-console.git) ;;
+  mail:git@github.com:Subunit-UG/infra-mail.git) ;;
+  vault-store:git@github.com:Subunit-UG/infra-vault-store.git) ;;
+  store:git@github.com:Subunit-UG/subunit-store.git) ;;
   *)
     echo "component/repository is not allowlisted" >&2
     exit 64
