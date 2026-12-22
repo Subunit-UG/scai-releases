@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const call = read(".github/workflows/platform-pr-check.yml"), steps = read(".github/workflows/platform-source-check.yml");
+const checkout = read("scripts/checkout-private-source.sh"), probe = read("scripts/probe-deploy-key.sh");
+const code = (text) => text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
+const triggers = (text) => [...code(text).split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]);
+const options = call.match(/ {8}options:\n((?: {10}- .+\n)+)/)[1].trim().split("\n").map((line) => line.replace(/^\s*- /, ""));
+const jobs = code(call).split("\njobs:\n")[1].split(/\n(?= {2}[a-z-]+:\n)/).map((text) => ({ id: text.match(/^\s*([a-z-]+):\n/)[1], text }));
+
+test("one job per component, each bound to its own repository and its own read-only key", () => {
+  assert.equal(options.length, 5);
+  assert.deepEqual(jobs.map((job) => job.id), options);
+  const keys = new Set();
+  for (const { id, text } of jobs) {
+    assert.ok(text.includes(`    if: inputs.component == '${id}'\n`), `${id}: condition`);
+    assert.ok(text.includes(`      component: ${id}\n`), `${id}: component`);
+    const repository = text.match(/repository: (git@github\.com:Subunit-UG\/([a-z-]+)\.git)\n/);
+    const secrets = [...text.matchAll(/secrets\.([A-Z_]+)/g)].map((match) => match[1]);
+    assert.deepEqual(secrets, [`${id.replaceAll("-", "_").toUpperCase()}_SOURCE_DEPLOY_KEY`]);
+    keys.add(secrets[0]);
+    assert.ok(checkout.includes(`  ${id}:${repository[1]}) ;;\n`), `${id}: checkout allowlist`);
+    assert.ok(probe.includes(`  ${secrets[0]}:Subunit-UG/${repository[2]}) ;;\n`), `${id}: probe allowlist`);
+  }
+  assert.equal(keys.size, options.length);
+  assert.doesNotMatch(call, /secrets:\s*inherit|secrets\s*\[/);
+});
+
+test("only a manual dispatch starts the check, with read permission and the SHA at the end of the title", () => {
+  assert.deepEqual(triggers(call), ["workflow_dispatch"]);
+  assert.deepEqual(triggers(steps), ["workflow_call"]);
+  for (const text of [call, steps]) assert.deepEqual(code(text).match(/^ *permissions:\n(?: +.+\n)+/gm), ["permissions:\n  contents: read\n"]);
+  assert.match(call, /^run-name: "\$\{\{ inputs\.component \}\} PR Check \$\{\{ inputs\.source_sha \}\}"/m);
+});
+
+test("private output stays suppressed, only the sealed envelope is uploaded, and nothing is cached", () => {
+  const blocks = steps.split("\n      - name: ").slice(1);
+  const at = (part) => blocks.findIndex((block) => block.includes(part));
+  const source = at("checkout-private-source.sh"), checks = at("bash scripts/ci/pruefung.sh");
+  assert.ok(source > 0 && source < checks);
+  for (const block of blocks.slice(source + 1)) {
+    const uses = block.match(/uses: (\S+)/);
+    if (uses) assert.match(uses[1], /^actions\/upload-artifact@/, "no other action next to private code");
+  }
+  for (const uses of steps.matchAll(/uses: (\S+)/g)) assert.match(uses[1], /@[0-9a-f]{40}$/);
+  const executed = steps.split("\n").map((line) => line.trim()).filter((line) => line.includes("bash scripts/ci/pruefung.sh"));
+  assert.deepEqual(executed, ['bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh']);
+  assert.doesNotMatch(code(steps), /continue-on-error|actions\/cache| cache: /);
+  assert.deepEqual([...steps.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]), ["CHECKOUT_KEY"]);
+  const uploads = blocks.filter((block) => block.includes("upload-artifact"));
+  assert.equal(uploads.length, 1);
+  assert.ok(uploads[0].includes("if: failure() && steps.checks.outcome == 'failure' && inputs.diagnostic_public_key_base64 != ''\n"));
+  assert.ok(uploads[0].includes("path: ${{ runner.temp }}/platform-diagnostic.json\n"));
+  assert.match(uploads[0], /retention-days: 1$/m);
+  assert.match(blocks.at(-1), /if: always\(\)[^]*rm -rf -- "\$GITHUB_WORKSPACE\/private"/);
+});
+
+test("inputs reach the shell only as environment variables", () => {
+  const scripts = steps.split("\n        run: ").slice(1).map((rest) => rest.split(/\n {6}- name: /)[0]);
+  assert.ok(scripts.length >= 4);
+  for (const script of scripts) assert.doesNotMatch(script, /\$\{\{/);
+});
