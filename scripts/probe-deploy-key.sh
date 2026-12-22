@@ -34,6 +34,7 @@ case "$secret:$repository" in
   MAIL_SOURCE_DEPLOY_KEY:Subunit-UG/infra-mail) ;;
   VAULT_STORE_SOURCE_DEPLOY_KEY:Subunit-UG/infra-vault-store) ;;
   STORE_SOURCE_DEPLOY_KEY:Subunit-UG/subunit-store) ;;
+  OS_APP_SOURCE_DEPLOY_KEY:Subunit-UG/os-app) ;;
   *)
     echo "secret/repository is not allowlisted" >&2
     exit 64

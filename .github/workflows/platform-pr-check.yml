@@ -18,6 +18,7 @@ on:
           - mail
           - vault-store
           - store
+          - os-app
       source_sha:
         description: "Vollständiger Commit-SHA"
         required: true
@@ -91,3 +92,14 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CHECKOUT_KEY: ${{ secrets.STORE_SOURCE_DEPLOY_KEY }}
+  os-app:
+    name: os-app
+    if: inputs.component == 'os-app'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: os-app
+      repository: git@github.com:Subunit-UG/os-app.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.OS_APP_SOURCE_DEPLOY_KEY }}
