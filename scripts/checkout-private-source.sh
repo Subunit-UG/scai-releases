@@ -62,6 +62,8 @@ case "$component:$source_repo" in
   vault-store:git@github.com:Subunit-UG/infra-vault-store.git) ;;
   store:git@github.com:Subunit-UG/subunit-store.git) ;;
   os-app:git@github.com:Subunit-UG/os-app.git) ;;
+  edge:git@github.com:Subunit-UG/infra-edge.git) ;;
+  server:git@github.com:Subunit-UG/infra-server.git) ;;
   *)
     echo "component/repository is not allowlisted" >&2
     exit 64

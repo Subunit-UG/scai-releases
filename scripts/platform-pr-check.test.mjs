@@ -11,7 +11,7 @@ const options = call.match(/ {8}options:\n((?: {10}- .+\n)+)/)[1].trim().split("
 const jobs = code(call).split("\njobs:\n")[1].split(/\n(?= {2}[a-z-]+:\n)/).map((text) => ({ id: text.match(/^\s*([a-z-]+):\n/)[1], text }));
 
 test("one job per component, each bound to its own repository and its own read-only key", () => {
-  assert.equal(options.length, 6);
+  assert.equal(options.length, 8);
   assert.deepEqual(jobs.map((job) => job.id), options);
   const keys = new Set();
   for (const { id, text } of jobs) {

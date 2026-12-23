@@ -19,6 +19,8 @@ on:
           - vault-store
           - store
           - os-app
+          - edge
+          - server
       source_sha:
         description: "Vollständiger Commit-SHA"
         required: true
@@ -103,3 +105,25 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CHECKOUT_KEY: ${{ secrets.OS_APP_SOURCE_DEPLOY_KEY }}
+  edge:
+    name: edge
+    if: inputs.component == 'edge'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: edge
+      repository: git@github.com:Subunit-UG/infra-edge.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.EDGE_SOURCE_DEPLOY_KEY }}
+  server:
+    name: server
+    if: inputs.component == 'server'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: server
+      repository: git@github.com:Subunit-UG/infra-server.git
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.SERVER_SOURCE_DEPLOY_KEY }}
