@@ -547,7 +547,7 @@ export function validateSonarWorkflow(workflow) {
 // Die Upload- und Release-Logik liegt in Helfern; auch diese gehören zur Allowlist.
 const SONAR_HELPER_SHA256 = {
   "encrypt-confidential-log.mjs": "30543468128ed79573db015680dbb602f0aaaecf05d860320594f2eb64388764",
-  "checkout-private-source.sh": "0db68a864c9281aa465405c1eae0a48d269e60b75338ff6830f52e0571256b25",
+  "checkout-private-source.sh": "e1148946c732bf88d8531d59cbcc32a33976c8835790182c99647daa6152e621",
   "sonar-build.sh": "cffc972709c08fb4c9bc217a7c88b522949f92399a9213cdb38426d710415b9c",
   "sonar-minisign.sh": "366958a33688dbea00fe52b49be5a5429971a58cf2f8f887267509c5bb91bc73",
   "sonar-release.mjs": "2299215eefd6bad248ae1a197a705fc4d6f095bc8c855c967f7f5510cc2aa8fc",

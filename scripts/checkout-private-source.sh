@@ -160,8 +160,8 @@ git -C "$destination" remote add origin "$source_repo"
 # Echo's deployment contracts compare an exact historical live Dockerfile.
 # Keep its ancestry, matching server-contracts.yml's fetch-depth: 0. The checked
 # out candidate is still the immutable SHA validated below; other lanes stay shallow.
-# vault-store compares two earlier commits of its own ancestry in its deployment tests.
-if [ "$component" = echo ] || [ "$component" = vault-store ]; then
+# vault-store and server compare earlier commits of their own ancestry in their tests.
+if [ "$component" = echo ] || [ "$component" = vault-store ] || [ "$component" = server ]; then
   bash "$script_dir/run-confidential.sh" "checkout-$component-fetch" \
     git -C "$destination" fetch origin "$source_sha"
 else
