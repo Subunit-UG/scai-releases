@@ -69,3 +69,8 @@ test("full ancestry is fetched only for the three components whose tests need it
   assert.ok(full.startsWith('    git -C "$destination" fetch origin "$source_sha"\nelse\n'));
   assert.ok(shallow.startsWith('    git -C "$destination" fetch --depth 1 origin "$source_sha"\nfi\n'));
 });
+
+test("only the server component also gets its main branch, as a local ref for the comparison", () => {
+  assert.match(checkout, /^if \[ "\$component" = server \]; then\n  bash "\$script_dir\/run-confidential\.sh" "checkout-\$component-main" \\\n    git -C "\$destination" fetch origin \+refs\/heads\/main:refs\/pruefung\/main\nfi$/m);
+  assert.equal(checkout.split("refs/pruefung/main").length, 2);
+});

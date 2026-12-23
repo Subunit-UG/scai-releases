@@ -168,6 +168,11 @@ else
   bash "$script_dir/run-confidential.sh" "checkout-$component-fetch" \
     git -C "$destination" fetch --depth 1 origin "$source_sha"
 fi
+# server checks only what differs from its main branch; the ref stays local to this checkout.
+if [ "$component" = server ]; then
+  bash "$script_dir/run-confidential.sh" "checkout-$component-main" \
+    git -C "$destination" fetch origin +refs/heads/main:refs/pruefung/main
+fi
 if [ "$component" = echo ]; then
   # This deployed baseline is not an ancestor of the current release branch.
   # Fetch only the exact fixture pin, never a mutable branch or extra checkout.
