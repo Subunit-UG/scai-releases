@@ -11,7 +11,7 @@ const options = call.match(/ {8}options:\n((?: {10}- .+\n)+)/)[1].trim().split("
 const jobs = code(call).split("\njobs:\n")[1].split(/\n(?= {2}[a-z-]+:\n)/).map((text) => ({ id: text.match(/^\s*([a-z-]+):\n/)[1], text }));
 
 test("one job per component, each bound to its own repository and its own read-only key", () => {
-  assert.equal(options.length, 8);
+  assert.equal(options.length, 9);
   assert.deepEqual(jobs.map((job) => job.id), options);
   const keys = new Set();
   for (const { id, text } of jobs) {
@@ -55,6 +55,14 @@ test("private output stays suppressed, only the sealed envelope is uploaded, and
   assert.ok(uploads[0].includes("path: ${{ runner.temp }}/platform-diagnostic.json\n"));
   assert.match(uploads[0], /retention-days: 1$/m);
   assert.match(blocks.at(-1), /if: always\(\)[^]*rm -rf -- "\$GITHUB_WORKSPACE\/private"/);
+});
+
+test("the runner is a fixed hosted image, chosen by the calling job and never by the person who starts it", () => {
+  const chosen = jobs.map((job) => [job.id, job.text.match(/^ {6}runner: (.+)$/m)?.[1]]).filter(([, runner]) => runner);
+  assert.deepEqual(chosen, [["units-app", "xcode-27"]]);
+  assert.match(steps, /^ {6}runner:\n {8}required: false\n {8}default: ubuntu-24\.04\n/m);
+  assert.deepEqual([...code(steps).matchAll(/runs-on: (.+)/g)].map((m) => m[1]), ["${{ inputs.runner }}"]);
+  assert.doesNotMatch(code(call).split("\njobs:\n")[0], /runner/);
 });
 
 test("inputs reach the shell only as environment variables", () => {

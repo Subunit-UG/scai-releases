@@ -37,6 +37,7 @@ case "$secret:$repository" in
   OS_APP_SOURCE_DEPLOY_KEY:Subunit-UG/os-app) ;;
   EDGE_SOURCE_DEPLOY_KEY:Subunit-UG/infra-edge) ;;
   SERVER_SOURCE_DEPLOY_KEY:Subunit-UG/infra-server) ;;
+  UNITS_APP_SOURCE_DEPLOY_KEY:Subunit-UG/scai-mobile) ;;
   *)
     echo "secret/repository is not allowlisted" >&2
     exit 64
