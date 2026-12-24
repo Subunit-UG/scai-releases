@@ -21,6 +21,7 @@ on:
           - os-app
           - edge
           - server
+          - units-app
       source_sha:
         description: "Vollständiger Commit-SHA"
         required: true
@@ -127,3 +128,15 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CHECKOUT_KEY: ${{ secrets.SERVER_SOURCE_DEPLOY_KEY }}
+  units-app:
+    name: units-app
+    if: inputs.component == 'units-app'
+    uses: ./.github/workflows/platform-source-check.yml
+    with:
+      component: units-app
+      repository: git@github.com:Subunit-UG/scai-mobile.git
+      runner: xcode-27
+      source_sha: ${{ inputs.source_sha }}
+      diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+    secrets:
+      CHECKOUT_KEY: ${{ secrets.UNITS_APP_SOURCE_DEPLOY_KEY }}

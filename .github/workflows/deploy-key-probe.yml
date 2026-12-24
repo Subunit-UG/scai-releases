@@ -118,3 +118,8 @@ jobs:
         env:
           SOURCE_DEPLOY_KEY: ${{ secrets.SERVER_SOURCE_DEPLOY_KEY }}
         run: bash scripts/probe-deploy-key.sh SERVER_SOURCE_DEPLOY_KEY Subunit-UG/infra-server
+      - name: UNITS_APP_SOURCE_DEPLOY_KEY → Subunit-UG/scai-mobile
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.UNITS_APP_SOURCE_DEPLOY_KEY }}
+        run: bash scripts/probe-deploy-key.sh UNITS_APP_SOURCE_DEPLOY_KEY Subunit-UG/scai-mobile
