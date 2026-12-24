@@ -59,7 +59,7 @@ test("private output stays suppressed, only the sealed envelope is uploaded, and
 
 test("the runner is a fixed hosted image, chosen by the calling job and never by the person who starts it", () => {
   const chosen = jobs.map((job) => [job.id, job.text.match(/^ {6}runner: (.+)$/m)?.[1]]).filter(([, runner]) => runner);
-  assert.deepEqual(chosen, [["units-app", "xcode-27"]]);
+  assert.deepEqual(chosen, [["units-app", "macos-26"]]);
   assert.match(steps, /^ {6}runner:\n {8}required: false\n {8}default: ubuntu-24\.04\n/m);
   assert.deepEqual([...code(steps).matchAll(/runs-on: (.+)/g)].map((m) => m[1]), ["${{ inputs.runner }}"]);
   assert.doesNotMatch(code(call).split("\njobs:\n")[0], /runner/);
