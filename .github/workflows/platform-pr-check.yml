@@ -135,7 +135,7 @@ jobs:
     with:
       component: units-app
       repository: git@github.com:Subunit-UG/scai-mobile.git
-      runner: xcode-27
+      runner: macos-26
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
