@@ -15,6 +15,13 @@ host=${PGHOST:-127.0.0.1}; port=${PGPORT:-5432}; admin_user=${PGUSER:-postgres}
 case "$host" in 127.0.0.1|localhost) ;; *) echo 'Fixture PostgreSQL must use IPv4 loopback or localhost' >&2; exit 64 ;; esac
 [[ "$port" =~ ^[1-9][0-9]{0,4}$ && "$admin_user" =~ ^[a-z_][a-z0-9_]*$ ]] || exit 64
 (( port <= 65535 )) || exit 64
+# The billing probe child loads only its own env file; it reuses the job's ephemeral JWT test keys.
+jwt_private=${JWT_PRIVATE_KEY_PATH:-}; jwt_public=${JWT_PUBLIC_KEY_PATH:-}
+for key_path in "$jwt_private" "$jwt_public"; do
+  [[ "$key_path" =~ ^/[A-Za-z0-9._/-]+$ && -f "$key_path" && ! -L "$key_path" ]] || { echo 'Absolute JWT test key files required' >&2; exit 64; }
+done
+apple_env_dir=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+[[ "$apple_env_dir" =~ ^/[A-Za-z0-9._/-]+$ && -d "$apple_env_dir" ]] || { echo 'Absolute fixture temp directory required' >&2; exit 64; }
 export PGPASSWORD=${PGPASSWORD:-postgres}
 prefix=${AUTH_CI_PREFIX:-auth_ci_$(openssl rand -hex 4)}
 [[ "$prefix" =~ ^auth_ci_[a-z0-9]{8}$ ]] || { echo 'Invalid fixture prefix' >&2; exit 64; }
@@ -23,7 +30,7 @@ migration_password=$(openssl rand -hex 24); runtime_password=$(openssl rand -hex
 admin_password_encoded=$(bun -e 'process.stdout.write(encodeURIComponent(process.env.PGPASSWORD ?? ""))')
 admin_url="postgresql://${admin_user}:${admin_password_encoded}@${host}:${port}/postgres"
 psql_admin=(psql "$admin_url" -X -v ON_ERROR_STOP=1)
-databases=(test fresh upgrade workload cutover boundary atomic unknown drift account_recovery_security_test verification_code_atomicity_test konto_team)
+databases=(test fresh upgrade workload cutover boundary atomic unknown drift account_recovery_security_test verification_code_atomicity_test konto_team billing_apple)
 if "$native_fixture"; then databases+=(native_execution native_bridge native_unbridged); fi
 for name in "$migrator" "$owner" "$runtime" "${databases[@]/#/${prefix}_}"; do
   collision=$("${psql_admin[@]}" -v name="$name" -At <<'SQL'
@@ -49,7 +56,7 @@ runtime_url="postgresql://${runtime}:${runtime_password}@${host}:${port}"
 export DATABASE_MIGRATION_ROLE=$migrator DATABASE_OWNER_ROLE=$owner DATABASE_RUNTIME_ROLE=$runtime
 run_migration() { DATABASE_MIGRATION_URL="${migration_url}/${prefix}_$1" env -u DATABASE_URL -u DATABASE_RUNTIME_URL bun "$source_dir/src/cli/migrate.ts"; }
 prepare() { DATABASE_MIGRATION_URL="${migration_url}/${prefix}_$1" env -u DATABASE_URL -u DATABASE_RUNTIME_URL bun "$source_dir/scripts/ci/prepare-migration-fixture.ts" "$2"; }
-for suffix in test fresh workload cutover boundary account_recovery_security_test verification_code_atomicity_test konto_team; do run_migration "$suffix"; done
+for suffix in test fresh workload cutover boundary account_recovery_security_test verification_code_atomicity_test konto_team billing_apple; do run_migration "$suffix"; done
 prepare upgrade 35
 psql "${migration_url}/${prefix}_upgrade" -X -v ON_ERROR_STOP=1 -f "$source_dir/scripts/ci/seed-legacy-upgrade.sql"
 run_migration upgrade
@@ -68,6 +75,18 @@ workload_secret=$(printf '%s' "$workload_secret" | xxd -r -p | openssl base64 -A
 vault_secret=$(printf '%s' "$vault_secret" | xxd -r -p | openssl base64 -A | tr '+/' '-_' | tr -d '=')
 cutover_secret=$(printf '%s' "$cutover_secret" | xxd -r -p | openssl base64 -A | tr '+/' '-_' | tr -d '=')
 sso_secret=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
+# Complete runtime env for the billing probe child: runtime identity only, log mail transport, no migration URL.
+apple_env=$(mktemp "${apple_env_dir%/}/auth-apple-db.XXXXXX")
+chmod 600 "$apple_env"
+cat > "$apple_env" <<EOF
+NODE_ENV=test
+DATABASE_RUNTIME_URL=${runtime_url}/${prefix}_billing_apple
+DATABASE_RUNTIME_ROLE=$runtime
+JWT_PRIVATE_KEY_PATH=$jwt_private
+JWT_PUBLIC_KEY_PATH=$jwt_public
+EMAIL_TRANSPORT=log
+EMAIL_LOG_PATH=/dev/null
+EOF
 cat >> "$github_env" <<EOF
 SSO_SESSION_SECRET=$sso_secret
 AUTH_CI_ADMIN_URL=$admin_url
@@ -98,6 +117,8 @@ AUTH_DATABASE_ATOMIC_ADMIN_URL=${admin_url%/postgres}/${prefix}_atomic
 AUTH_DATABASE_UNKNOWN_MIGRATION_URL=${migration_url}/${prefix}_unknown
 AUTH_DATABASE_UNKNOWN_ADMIN_URL=${admin_url%/postgres}/${prefix}_unknown
 AUTH_DATABASE_INHERIT_DRIFT_URL=${migration_url}/${prefix}_drift
+AUTH_APPLE_DB_ENV_FILE=$apple_env
+AUTH_APPLE_DB_ADMIN_URL=${admin_url%/postgres}/${prefix}_billing_apple
 EOF
 if "$native_fixture"; then
   cat >> "$github_env" <<EOF

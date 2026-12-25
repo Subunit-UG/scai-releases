@@ -1204,6 +1204,11 @@ test("Auth discovery keys require unconditional cleanup", () => {
   const unsafe = { ...fixtures, "auth-pr-check.yml": workflow.replace('"$RUNNER_TEMP/auth-cutover-discovery-private.pem" "$RUNNER_TEMP/auth-cutover-discovery-public.pem"','') };
   assert.match(validateSourceConfidentiality(unsafe, assetSelector).join("\n"), /unconditional cleanup/);
 });
+test("Auth billing probe env file requires unconditional cleanup", () => {
+  const unsafe = { ...fixtures, "auth-pr-check.yml": fixtures["auth-pr-check.yml"].replace('rm -f -- "$AUTH_APPLE_DB_ENV_FILE"', 'true') };
+  assert.notEqual(unsafe["auth-pr-check.yml"], fixtures["auth-pr-check.yml"]);
+  assert.match(validateSourceConfidentiality(unsafe, assetSelector).join("\n"), /billing probe env file requires unconditional cleanup/);
+});
 
 test('restored mail and capacity contracts cannot silently skip or expose private output',()=>{
  const original=fixtures['pr-check.yml'];

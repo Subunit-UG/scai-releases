@@ -154,4 +154,7 @@ jobs:
         run: rm -rf -- "$GITHUB_WORKSPACE/private/subunit-auth"
       - name: Ephemere JWT-Testschluessel entfernen
         if: always()
-        run: rm -f "$RUNNER_TEMP/jwt-private.pem" "$RUNNER_TEMP/jwt-public.pem" "$RUNNER_TEMP/auth-cutover-discovery-private.pem" "$RUNNER_TEMP/auth-cutover-discovery-public.pem"
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/jwt-private.pem" "$RUNNER_TEMP/jwt-public.pem" "$RUNNER_TEMP/auth-cutover-discovery-private.pem" "$RUNNER_TEMP/auth-cutover-discovery-public.pem"
+          if [ -n "${AUTH_APPLE_DB_ENV_FILE:-}" ]; then rm -f -- "$AUTH_APPLE_DB_ENV_FILE"; fi
