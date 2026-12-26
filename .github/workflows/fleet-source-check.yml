@@ -181,6 +181,7 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" atlas-bun-pin bash "$GITHUB_WORKSPACE/gate/scripts/verify-bun-runtime-pin.sh" bun-runtime.pin
 
       - name: Web installieren, prüfen und bauen
+        if: hashFiles('private/atlas/atlas-web/package.json') != ''
         working-directory: private/atlas/atlas-web
         run: |
           bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" atlas-web-install npm ci
