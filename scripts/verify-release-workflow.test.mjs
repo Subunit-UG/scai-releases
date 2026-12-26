@@ -33,6 +33,15 @@ test("build and publish reject prefix-only draft identity checks", () => {
   assert.match(validatePublishWorkflow(unsafePublish, contractPaths).join("\n"), /match complete binding lines/);
 });
 
+test("public release notes cannot carry the private source ref", () => {
+  const line = "          Source-SHA: $SOURCE_SHA\n";
+  for (const leak of ["          Source-Ref: $SOURCE_REF\n", "          Branch: ${{ inputs.ref }}\n"]) {
+    const leaking = fixture.replace(line, leak + line);
+    assert.notEqual(leaking, fixture);
+    assert.match(validateReleaseWorkflow(leaking).join("\n"), /must not carry the private source ref/);
+  }
+});
+
 test("a public pre-build release is rejected", () => {
   const unsafe = fixture.replace("--draft \\", "--not-a-draft \\");
   assert.match(validateReleaseWorkflow(unsafe).join("\n"), /release must be created as a draft/);
