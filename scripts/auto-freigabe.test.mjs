@@ -186,6 +186,30 @@ test("Check-Run am exakten Head angelegt", () => {
   assert.deepEqual(r.ausgaben, {});
 });
 
+test("Verwaiste Einträge werden als nicht freigegeben abgeschlossen", () => {
+  const t = text(FREIGABE), skript = schritt(t, "id: verwaist");
+  const ort = ["id: check\n", "id: verwaist\n", "id: warten\n"].map((m) => t.indexOf(m));
+  assert.ok(ort[0] > 0 && ort[0] < ort[1] && ort[1] < ort[2], `Reihenfolge ${ort}`);
+  const liste = `GET repos/${REPO}/commits/${SHA}/check-runs?check_name=Automatische%20Freigabe&status=in_progress&filter=all&per_page=100`;
+  const patch = (nr) => `PATCH repos/${REPO}/check-runs/${nr}`;
+  const lauf = (eintraege, antworten = {}) => ausfuehren(skript,
+    { [liste]: [ok({ check_runs: eintraege.map(([id, slug]) => ({ id, app: { slug } })) })], ...antworten }, { CHECK_ID: "555", SHA });
+  // nur ältere Einträge derselben App; der eigene und ein neuerer bleiben offen
+  let r = lauf([[555, "github-actions"], [554, "github-actions"], [77, "github-actions"], [78, "andere-app"], [556, "github-actions"]],
+    { [patch(554)]: [ok({})], [patch(77)]: [ok({})] });
+  assert.equal(r.code, 0, r.log);
+  const geaendert = r.aufrufe.filter((a) => a.aufruf.startsWith("PATCH"));
+  assert.deepEqual(geaendert.map((a) => a.aufruf), [patch(554), patch(77)]);
+  for (const a of geaendert) assert.ok(a.felder.includes("status=completed") && a.felder.includes("conclusion=failure"));
+  // nichts verwaist: kein Schreibzugriff
+  r = lauf([[555, "github-actions"]]);
+  assert.equal(r.code, 0, r.log);
+  assert.equal(r.aufrufe.length, 1);
+  // API-Fehler beim Lesen oder Abschließen: Schritt rot, keine Freigabe
+  assert.notEqual(ausfuehren(skript, { [liste]: [FEHLER] }, { CHECK_ID: "555", SHA }).code, 0);
+  assert.notEqual(lauf([[77, "github-actions"]], { [patch(77)]: [FEHLER] }).code, 0);
+});
+
 test("Check-Run wird auf jedem Weg abgeschlossen", () => {
   const t = text(FREIGABE);
   const job = jobs(t).freigeben;
@@ -222,9 +246,10 @@ test("Pflicht-Check nie neutral oder skipped, success nur nach der Freigabe", ()
   const t = text(FREIGABE);
   const code = codeZeilen(t);
   assert.deepEqual(code.filter((z) => /conclusion\s*[=:]/.test(z)).map((z) => z.trim()),
-    ['gh api -X PATCH "repos/$REPO/check-runs/$CHECK_ID" -f status=completed -f conclusion="$fazit" \\']);
+    ['gh api -X PATCH "repos/$REPO/check-runs/$alt" -f status=completed -f conclusion=failure \\',
+      'gh api -X PATCH "repos/$REPO/check-runs/$CHECK_ID" -f status=completed -f conclusion="$fazit" \\']);
   assert.deepEqual([...new Set(code.flatMap((z) => [...z.matchAll(/\bfazit=(\w+)/g)].map((m) => m[1])))].sort(), ["failure", "success"]);
-  for (const marker of ["id: check", "id: abschluss"]) {
+  for (const marker of ["id: check", "id: verwaist", "id: abschluss"]) {
     const schrittCode = codeZeilen(schritt(t, marker)).join("\n");
     for (const wort of ["neutral", "skipped", "timed_out", "action_required", "stale"]) {
       assert.ok(!schrittCode.includes(wort), `${marker}: ${wort}`);
