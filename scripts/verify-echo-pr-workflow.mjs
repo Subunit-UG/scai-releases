@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { jobsOf } from "./signing-separation-policy.mjs";
+import { sourceReadErrors, sourceUrl } from "./source-read-token.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/echo-pr-check.yml", import.meta.url), "utf8");
 
@@ -7,7 +9,8 @@ const checks = [
   ["nur manueller Trigger", /workflow_dispatch:/u.test(workflow) && !/pull_request:|\npush:/u.test(workflow)],
   ["vollstaendiger SHA ist Pflicht", /\^\[0-9a-f\]\{40\}\$/u.test(workflow)],
   ["nur Leserechte", /permissions:\s*\n\s*contents: read/u.test(workflow)],
-  ["Echo-Key ist repo-spezifisch", /secrets\.ECHO_SOURCE_DEPLOY_KEY/u.test(workflow)],
+  ["Lesezugang gilt nur für echo-server und nur für den Checkout",
+    sourceReadErrors(workflow, jobsOf(workflow).contracts ?? "", "echo", [{ access: "access", repository: sourceUrl("echo-server") }]).length === 0],
   ["Checkout nutzt die feste Allowlist", /checkout-private-source\.sh echo git@github\.com:Subunit-UG\/echo-server\.git/u.test(workflow)],
   ["Checkout ist SHA-gebunden", /checkout-private-source\.sh echo[^\n]+"\$SOURCE_SHA"/u.test(workflow)],
   ["Third-Party-Actions sind immutable gepinnt", !/uses:\s+[^\s@]+@(?![0-9a-f]{40}(?:\s|$))/u.test(workflow)],

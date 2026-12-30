@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { jobsOf } from "./signing-separation-policy.mjs";
+import { sourceReadErrors, sourceUrl } from "./source-read-token.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export function validateFleetSourceWorkflow(workflow, checkoutHelper) {
@@ -23,14 +26,16 @@ export function validateFleetSourceWorkflow(workflow, checkoutHelper) {
     require(/^[0-9a-f]{40}$/.test(ref ?? ""), `action reference must be immutable: ${match[1]}`);
   }
 
-  for (const [component, input, secret, repository] of [
-    ["u1-chat", "u1_chat_sha", "U1_CHAT_SOURCE_DEPLOY_KEY", "Subunit-UG/infra-u1-chat.git"],
-    ["atlas", "atlas_sha", "ATLAS_SOURCE_DEPLOY_KEY", "Subunit-UG/infra-atlas.git"],
-    ["subunit-auth", "auth_sha", "AUTH_SOURCE_DEPLOY_KEY", "Subunit-UG/infra-auth.git"],
-    ["echo", "echo_sha", "ECHO_SOURCE_DEPLOY_KEY", "Subunit-UG/echo-server.git"],
+  const jobs = jobsOf(workflow);
+  for (const [component, input, repository, access] of [
+    ["u1-chat", "u1_chat_sha", "Subunit-UG/infra-u1-chat.git", "access-u1-chat"],
+    ["atlas", "atlas_sha", "Subunit-UG/infra-atlas.git", "access-atlas"],
+    ["subunit-auth", "auth_sha", "Subunit-UG/infra-auth.git", "access-auth"],
+    ["echo", "echo_sha", "Subunit-UG/echo-server.git", "access-echo"],
   ]) {
     require(workflow.includes(`${input}:`), `${component}: immutable SHA input is missing`);
-    require(workflow.includes(`secrets.${secret}`), `${component}: dedicated read-only deploy-key secret is missing`);
+    const source = { access, repository: sourceUrl(repository.slice("Subunit-UG/".length, -".git".length)), needs: "preflight" };
+    for (const error of sourceReadErrors(workflow, jobs[component] ?? "", component, [source])) require(false, `${component}: ${error}`);
     require(workflow.includes(`checkout-private-source.sh ${component} git@github.com:${repository}`), `${component}: allowlisted exact checkout is missing`);
     require(workflow.includes(`rm -rf -- "$GITHUB_WORKSPACE/private/${component}"`), `${component}: ephemeral private checkout cleanup is missing`);
     require(checkoutHelper.includes(`${component}:git@github.com:${repository})`), `${component}: checkout helper repository allowlist is missing`);
@@ -67,8 +72,7 @@ export function validateFleetSourceWorkflow(workflow, checkoutHelper) {
   }
 
   const secretReferences = [...workflow.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((match) => match[1]);
-  require(new Set(secretReferences).size === 4, "each private Fleet repository must use a distinct secret");
-  require(secretReferences.length === 4, "deploy-key secrets may only be bound to their checkout steps");
+  require(secretReferences.length === 8, "only the four access jobs and the four checkout steps may name a secret");
 
   for (const label of [
     "u1-chat-tests", "u1-chat-build", "u1-anchor-tests", "atlas-web-tests",
@@ -83,6 +87,10 @@ export function validateFleetSourceWorkflow(workflow, checkoutHelper) {
   require(checkoutHelper.includes('fetch --depth 1 origin "$source_sha"'), "checkout helper must fetch the exact requested SHA");
   require(checkoutHelper.includes('checkout --detach "$source_sha"'), "checkout helper must detach at the exact requested SHA");
   require(checkoutHelper.includes('if [ "$actual_sha" != "$source_sha" ]'), "checkout helper must reject checkout drift");
+  require(checkoutHelper.includes('unset SOURCE_SEALED_TOKEN SOURCE_HANDOVER_KEY SOURCE_BASE_SHA\n'), "checkout helper must not pass the read token on");
+  require(checkoutHelper.includes('if [ "$revoked" != 204 ]; then'), "checkout helper must revoke the read token before private code runs");
+  require(checkoutHelper.includes("GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0")
+    && checkoutHelper.includes("GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''"), "checkout helper must isolate Git from other credentials");
   require(checkoutHelper.includes("IdentitiesOnly=yes"), "checkout helper must constrain SSH identities");
   require(checkoutHelper.includes("StrictHostKeyChecking=yes"), "checkout helper must verify the GitHub host key");
   require(checkoutHelper.includes("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"), "checkout helper must pin GitHub's ED25519 host fingerprint");
@@ -111,5 +119,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const error of errors) console.error(`FAIL ${error}`);
     process.exit(1);
   }
-  console.log("PASS public Fleet source workflow :: exact pins, dedicated keys, confidential output, no cache/artifact");
+  console.log("PASS public Fleet source workflow :: exact pins, one-repository read tokens, confidential output, no cache/artifact");
 }

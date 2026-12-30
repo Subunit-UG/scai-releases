@@ -1,6 +1,5 @@
-# Deploy-Key-Wächter: Am 08.11. verschwanden die öffentlichen Gegenstücke der Nur-Lese-Deploy-Keys in 9 von 10
-# privaten Quell-Repos still; aufgefallen ist es erst, als ein Gate rot wurde. Täglich (und von Hand) prüft dieser Lauf
-# je Secret, ob es sein Repo noch lesen kann (git ls-remote). Ausgabe nur PASS/FAIL, nie Refs oder Schlüsselmaterial.
+# Wächter für den Lesezugriff: Kann die App jedes private Quell-Repo noch lesen, und reicht ein Token wirklich nur für dieses
+# eine? Läuft täglich und von Hand. Ausgabe nur PASS/FAIL, nie Refs oder Schlüsselmaterial.
 
 name: Deploy-Key-Wächter
 
@@ -18,108 +17,45 @@ concurrency:
 
 jobs:
   probe:
-    name: Lesezugriff je Deploy-Key
+    name: Lesezugriff ${{ matrix.repository }}
     runs-on: ubuntu-24.04
+    environment: source-read
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        repository:
+          - echo-server
+          - infra-admin-console
+          - infra-atlas
+          - infra-auth
+          - infra-edge
+          - infra-mail
+          - infra-server
+          - infra-u1-chat
+          - infra-vault-store
+          - infra-workspace-console
+          - mac-notch
+          - notch-zentrale
+          - os-app
+          - scai-mobile
+          - subunit-store
     steps:
       - name: Öffentliche Gate-Tools auschecken
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2, immutable
         with:
           persist-credentials: false
-      # Je Secret ein eigener Schritt mit statischem Secret-Namen (dynamische Secret-Zugriffe sperrt die Vertragsprüfung
-      # für Signier-Secrets). !cancelled(): ein fehlender Schlüssel verhindert die übrigen Proben nicht.
-      - name: SOURCE_DEPLOY_KEY → Subunit-UG/scai-app
-        if: ${{ !cancelled() }}
+      - name: Lesetoken nur für diese Quelle holen
+        id: source
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
+        with:
+          app-id: ${{ vars.CI_READ_APP_ID }}
+          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+          owner: Subunit-UG
+          repositories: ${{ matrix.repository }}
+          permission-contents: read
+      - name: Quelle lesen
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh SOURCE_DEPLOY_KEY Subunit-UG/scai-app
-      - name: AUTH_SOURCE_DEPLOY_KEY → Subunit-UG/infra-auth
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.AUTH_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh AUTH_SOURCE_DEPLOY_KEY Subunit-UG/infra-auth
-      - name: U1_CHAT_SOURCE_DEPLOY_KEY → Subunit-UG/infra-u1-chat
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.U1_CHAT_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh U1_CHAT_SOURCE_DEPLOY_KEY Subunit-UG/infra-u1-chat
-      - name: ATLAS_SOURCE_DEPLOY_KEY → Subunit-UG/infra-atlas
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ATLAS_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh ATLAS_SOURCE_DEPLOY_KEY Subunit-UG/infra-atlas
-      - name: ECHO_SOURCE_DEPLOY_KEY → Subunit-UG/echo-server
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ECHO_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh ECHO_SOURCE_DEPLOY_KEY Subunit-UG/echo-server
-      - name: NOTCH_SOURCE_DEPLOY_KEY → Subunit-UG/mac-notch
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.NOTCH_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh NOTCH_SOURCE_DEPLOY_KEY Subunit-UG/mac-notch
-      - name: ZENTRALE_SOURCE_DEPLOY_KEY → Subunit-UG/notch-zentrale
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ZENTRALE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh ZENTRALE_SOURCE_DEPLOY_KEY Subunit-UG/notch-zentrale
-      - name: SONAR_SOURCE_DEPLOY_KEY → Subunit-UG/sonar-tauri
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.SONAR_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh SONAR_SOURCE_DEPLOY_KEY Subunit-UG/sonar-tauri
-      - name: BRIDGE_SOURCE_DEPLOY_KEY → Subunit-UG/bridge-tauri
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.BRIDGE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh BRIDGE_SOURCE_DEPLOY_KEY Subunit-UG/bridge-tauri
-      - name: TRACE_SOURCE_DEPLOY_KEY → Subunit-UG/trace-tauri
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.TRACE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh TRACE_SOURCE_DEPLOY_KEY Subunit-UG/trace-tauri
-      - name: WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-workspace-console
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY Subunit-UG/infra-workspace-console
-      - name: ADMIN_CONSOLE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-admin-console
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ADMIN_CONSOLE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh ADMIN_CONSOLE_SOURCE_DEPLOY_KEY Subunit-UG/infra-admin-console
-      - name: MAIL_SOURCE_DEPLOY_KEY → Subunit-UG/infra-mail
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.MAIL_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh MAIL_SOURCE_DEPLOY_KEY Subunit-UG/infra-mail
-      - name: VAULT_STORE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-vault-store
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.VAULT_STORE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh VAULT_STORE_SOURCE_DEPLOY_KEY Subunit-UG/infra-vault-store
-      - name: STORE_SOURCE_DEPLOY_KEY → Subunit-UG/subunit-store
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.STORE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh STORE_SOURCE_DEPLOY_KEY Subunit-UG/subunit-store
-      - name: OS_APP_SOURCE_DEPLOY_KEY → Subunit-UG/os-app
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.OS_APP_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh OS_APP_SOURCE_DEPLOY_KEY Subunit-UG/os-app
-      - name: EDGE_SOURCE_DEPLOY_KEY → Subunit-UG/infra-edge
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.EDGE_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh EDGE_SOURCE_DEPLOY_KEY Subunit-UG/infra-edge
-      - name: SERVER_SOURCE_DEPLOY_KEY → Subunit-UG/infra-server
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.SERVER_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh SERVER_SOURCE_DEPLOY_KEY Subunit-UG/infra-server
-      - name: UNITS_APP_SOURCE_DEPLOY_KEY → Subunit-UG/scai-mobile
-        if: ${{ !cancelled() }}
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.UNITS_APP_SOURCE_DEPLOY_KEY }}
-        run: bash scripts/probe-deploy-key.sh UNITS_APP_SOURCE_DEPLOY_KEY Subunit-UG/scai-mobile
+          SOURCE_READ_TOKEN: ${{ steps.source.outputs.token }}
+          REPOSITORY: ${{ matrix.repository }}
+        run: bash scripts/probe-source-access.sh "$REPOSITORY"

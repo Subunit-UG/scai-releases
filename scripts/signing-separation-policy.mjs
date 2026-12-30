@@ -5,8 +5,10 @@
 // nicht in der Umgebung `release`.
 // signedBuildErrors(name, text): die genaue Form der zweistufigen Workflows (build, sign).
 
+import { sourceReadErrors, sourceUrl } from "./source-read-token.mjs";
+
 const SIGNING_SECRET = /secrets\.(?:APPLE_[A-Z0-9_]+|WINDOWS_CERTIFICATE[A-Z0-9_]*|AZURE_[A-Z0-9_]+|[A-Z0-9_]*SIGNING[A-Z0-9_]*|RELEASE_HANDOVER_PRIVATE_KEY)\b|secrets: *inherit|toJSON\( *secrets *\)|secrets\[/;
-const PRIVATE_SOURCE = /secrets\.[A-Z0-9_]*SOURCE_DEPLOY_KEY\b|secrets\.[A-Z0-9_]*READ_APP_PRIVATE_KEY\b|checkout-private-source\.sh(?! --cleanup-credentials)|working-directory: private\/|run-confidential\.sh|\bprivate\/[a-z]/;
+const PRIVATE_SOURCE = /secrets\.[A-Z0-9_]*SOURCE_DEPLOY_KEY\b|secrets\.[A-Z0-9_]*READ_APP_PRIVATE_KEY\b|secrets\.SOURCE_HANDOVER_PRIVATE_KEY\b|checkout-private-source\.sh(?! --cleanup-credentials)|working-directory: private\/|run-confidential\.sh|\bprivate\/[a-z]/;
 const RELEASE_ENVIRONMENT = /^ {4}environment: release$/m;
 
 export function jobsOf(text) {
@@ -43,7 +45,12 @@ const NOTCH_WAYS = `          case "$SIGNING" in
 export const SIGNED_BUILDS = {
   "notch-build.yml": {
     product: "notch",
-    buildSecrets: ["NOTCH_SOURCE_DEPLOY_KEY", "ZENTRALE_SOURCE_DEPLOY_KEY"],
+    buildSecrets: ["SOURCE_HANDOVER_PRIVATE_KEY"],
+    consumer: "subunit-notch",
+    sources: [
+      { access: "access-notch", repository: sourceUrl("mac-notch") },
+      { access: "access-zentrale", repository: sourceUrl("notch-zentrale"), wanted: "${{ inputs.signing == 'developer-id' }}" },
+    ],
     unsigned: ["NOTCH_SIGN_ID=- \\\n", "ZENTRALE_SIGN_ID=- "],
     signSecrets: [
       "APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_DEVID_CERTIFICATE", "APPLE_DEVID_CERTIFICATE_PASSWORD",
@@ -79,22 +86,26 @@ export function signedBuildErrors(name, text) {
   const build = jobs.build ?? "";
   const sign = jobs.sign ?? "";
 
-  need(same(Object.keys(jobs), ["build", "sign"]), "exactly the jobs build and sign");
+  need(same(Object.keys(jobs), [...(spec.sources ?? []).map(({ access }) => access), "build", "sign"]), "exactly the expected jobs");
   need(/^on:\n {2}workflow_dispatch:\n/m.test(head), "manual trigger");
   need(!/^ {2}(push|pull_request|pull_request_target|schedule|workflow_run|workflow_call|repository_dispatch):/m.test(head), "no automatic trigger");
   need(/^permissions:\n {2}contents: read\n\n/m.test(head), "read-only token");
   need(!/^\s+permissions:/m.test(text.slice(Math.max(jobsAt, 0))), "no job-level permissions");
   need(same(secretsOf(head), []), "no secret outside a job");
   for (const [, action, pin] of text.matchAll(/uses: ([^@\s]+)@(\S+)/g)) need(/^[0-9a-f]{40}$/.test(pin), `action pinned to a commit: ${action}`);
-  need(!/uses: (?!actions\/(checkout|upload-artifact|download-artifact|create-github-app-token)@)/.test(text), "only the known actions");
+  need(!/uses: (?!actions\/(checkout|upload-artifact|download-artifact|create-github-app-token)@|\.\/\.github\/workflows\/source-access\.yml\n)/.test(text), "only the known actions");
   need(!/actions\/cache|gh release|softprops|codesign|preserve-metadata|--allow-entitlement|--codesign/.test(text), "no cache, no publication, no direct signing call");
 
   // grep -q endet beim ersten Treffer; schreibt das Programm davor noch, bricht es ab und der Treffer zaehlt als Fehlschlag.
   need(!/\|\s*grep\s+(?:-[A-Za-z]*q|--quiet)/.test(text), "no search with grep -q behind a pipe");
 
-  // Bau-Job: nur Quellzugang, keine Umgebung, keine Signier-Identitaet.
+  // Bau-Job: nur Quellzugang, keine Umgebung ausser der fuer den Lesezugang, keine Signier-Identitaet.
   need(same(secretsOf(build), spec.buildSecrets), "build job: only the source-access secrets");
-  need(!/^\s+environment:/m.test(build), "build job: no environment");
+  if (spec.sources) {
+    for (const error of sourceReadErrors(text, build, spec.consumer, spec.sources)) need(false, `build job: ${error}`);
+  } else {
+    need(!/^\s+environment:/m.test(build), "build job: no environment");
+  }
   need(!/notarytool|security (create|unlock|import)|load-signing-identity|resign-app-bundle|open-build-handover/.test(build), "build job: no signing tool");
   for (const marker of spec.unsigned) need(build.includes(marker), "build job: builds without a signing identity");
   need(!/_SIGN_ID="?\$/.test(build), "build job: no signing identity passed to the build");

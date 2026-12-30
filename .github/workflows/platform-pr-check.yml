@@ -50,7 +50,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.WORKSPACE_CONSOLE_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   admin-console:
     name: admin-console
     if: inputs.component == 'admin-console'
@@ -61,7 +62,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.ADMIN_CONSOLE_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   mail:
     name: mail
     if: inputs.component == 'mail'
@@ -72,7 +74,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.MAIL_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   vault-store:
     name: vault-store
     if: inputs.component == 'vault-store'
@@ -83,7 +86,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.VAULT_STORE_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   store:
     name: store
     if: inputs.component == 'store'
@@ -94,7 +98,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.STORE_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   os-app:
     name: os-app
     if: inputs.component == 'os-app'
@@ -105,7 +110,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.OS_APP_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   edge:
     name: edge
     if: inputs.component == 'edge'
@@ -116,7 +122,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.EDGE_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   server:
     name: server
     if: inputs.component == 'server'
@@ -127,7 +134,8 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.SERVER_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   units-app:
     name: units-app
     if: inputs.component == 'units-app'
@@ -139,4 +147,5 @@ jobs:
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
-      CHECKOUT_KEY: ${{ secrets.UNITS_APP_SOURCE_DEPLOY_KEY }}
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}

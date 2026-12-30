@@ -23,17 +23,31 @@ on:
         required: false
         default: ""
         type: string
+    # The caller has to name both secrets, but holds no value: each job gets its own from its protected environment.
     secrets:
-      CHECKOUT_KEY:
-        required: true
+      CI_READ_APP_PRIVATE_KEY:
+        required: false
+      SOURCE_HANDOVER_PRIVATE_KEY:
+        required: false
 
 permissions:
   contents: read
 
 jobs:
+  access:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: ${{ inputs.repository }}
+      consumer: ${{ inputs.component }}
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   check:
     name: Prüfung am exakten Commit
+    needs: access
     runs-on: ${{ inputs.runner }}
+    environment: source-use-${{ inputs.component }}
     timeout-minutes: 60
     env:
       COMPONENT: ${{ inputs.component }}
@@ -63,7 +77,8 @@ jobs:
           node-version: 22.23.4
       - name: Quelle exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.CHECKOUT_KEY }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh "$COMPONENT" "$REPOSITORY" "$SOURCE_SHA"
       - name: Prüfung der Quelle ausführen
         id: checks

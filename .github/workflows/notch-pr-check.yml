@@ -38,9 +38,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  access:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/mac-notch.git
+      consumer: subunit-notch
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   checks:
     name: Notch Selbsttests und Beweise
+    needs: access
     runs-on: macos-latest
+    environment: source-use-subunit-notch
     timeout-minutes: 75
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
@@ -66,34 +77,10 @@ jobs:
 
       - name: Notch exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.NOTCH_SOURCE_DEPLOY_KEY }}
+          SOURCE_BASE_SHA: ${{ inputs.base_sha }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh subunit-notch git@github.com:Subunit-UG/mac-notch.git "$SOURCE_SHA"
-
-      - name: Basis fuer Whitespace nachladen
-        if: inputs.base_sha != ''
-        env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.NOTCH_SOURCE_DEPLOY_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          set +x
-          key="$RUNNER_TEMP/notch-base-key"; kh="$RUNNER_TEMP/notch-base-kh"
-          trap 'rm -f "$key" "$kh"' EXIT
-          printf '%s\n' "$SOURCE_DEPLOY_KEY" > "$key"; chmod 600 "$key"
-          # Statisch gepinnter, von GitHub veroeffentlichter ED25519-Host-Schluessel
-          # (Fingerabdruck SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU) —
-          # keine Abfrage zur Laufzeit, genau eine Zeile.
-          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$kh"
-          chmod 600 "$kh"
-          [ "$(wc -l < "$kh" | tr -d '[:space:]')" = "1" ] || { echo "::error::known_hosts muss genau eine Zeile haben"; exit 68; }
-          fp=$(ssh-keygen -lf "$kh" -E sha256 | awk '{print $2}')
-          [ "$fp" = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU" ] || { echo "::error::GitHub host key mismatch"; exit 68; }
-          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$kh -o StrictHostKeyChecking=yes"
-          cd private/subunit-notch
-          git remote add origin git@github.com:Subunit-UG/mac-notch.git
-          bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" notch-base-fetch git fetch --depth 200 origin "$BASE_SHA" "$SOURCE_SHA"
-          git remote remove origin
-          echo "PASS notch-base-fetch"
 
       # Diagnose fuer den wackeligen Schritt update-logic: nur mit Einmal-Schluessel, vor den Pruefschritten
       # (gleiche Bedingungen wie dort: erster Swift-Bau auf frischem Runner). Ganze Ausgabe nur verschluesselt;

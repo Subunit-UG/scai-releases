@@ -78,9 +78,30 @@ env:
   ZENTRALE_IDENTIFIER: co.subunit.notch.zentrale
 
 jobs:
+  access-notch:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/mac-notch.git
+      consumer: subunit-notch
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
+  access-zentrale:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/notch-zentrale.git
+      consumer: subunit-notch
+      wanted: ${{ inputs.signing == 'developer-id' }}
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   build:
     name: Notch bauen (ohne Signier-Identitaet)
+    needs: [access-notch, access-zentrale]
     runs-on: macos-latest
+    environment: source-use-subunit-notch
     timeout-minutes: 60
     outputs:
       handover_sha256: ${{ steps.handover.outputs.sha256 }}
@@ -99,13 +120,15 @@ jobs:
 
       - name: Notch exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.NOTCH_SOURCE_DEPLOY_KEY }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access-notch.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh subunit-notch git@github.com:Subunit-UG/mac-notch.git "$SOURCE_SHA"
 
       - name: Notch-Zentrale exakt und read-only auschecken
         if: inputs.signing == 'developer-id'
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ZENTRALE_SOURCE_DEPLOY_KEY }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access-zentrale.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh notch-zentrale git@github.com:Subunit-UG/notch-zentrale.git "$ZENTRALE_SHA"
 
       - name: Checkout-Credentials vor dem Bau entfernen

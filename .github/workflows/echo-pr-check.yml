@@ -24,9 +24,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  access:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/echo-server.git
+      consumer: echo
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   contracts:
     name: Echo server contracts
+    needs: access
     runs-on: ubuntu-24.04
+    environment: source-use-echo
     timeout-minutes: 15
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
@@ -51,7 +62,8 @@ jobs:
 
       - name: Echo exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ECHO_SOURCE_DEPLOY_KEY }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh echo git@github.com:Subunit-UG/echo-server.git "$SOURCE_SHA"
 
       - name: Testabhaengigkeiten installieren

@@ -30,9 +30,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  access:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/infra-auth.git
+      consumer: subunit-auth
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   consent-dsar:
     name: subunit-auth consent, DSAR and boundary
+    needs: access
     runs-on: ubuntu-24.04
+    environment: source-use-subunit-auth
     timeout-minutes: 15
     services:
       postgres:
@@ -83,7 +94,8 @@ jobs:
           echo "JWT_PUBLIC_KEY_PATH=$RUNNER_TEMP/jwt-public.pem" >> "$GITHUB_ENV"
       - name: subunit-auth exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.AUTH_SOURCE_DEPLOY_KEY }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh subunit-auth git@github.com:Subunit-UG/infra-auth.git "$SOURCE_SHA"
       - name: Abhaengigkeiten installieren
         working-directory: private/subunit-auth
