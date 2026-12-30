@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Checkout one explicitly allowlisted private Fleet repository at an immutable
-# commit without exposing the deploy key, Git transport output, or a mutable ref.
+# commit without exposing the credential, Git transport output, or a mutable ref.
+#
+# SOURCE_SEALED_TOKEN, SOURCE_HANDOVER_KEY: short-lived app token for exactly this repository (contents: read), issued and
+# sealed by source-access.yml for this run. It is used over HTTPS, never written to disk or a command line, and revoked
+# before any private code runs.
+# SOURCE_DEPLOY_KEY: SSH deploy key, only for workflows that have not moved to the app.
+# SOURCE_BASE_SHA: optional second commit, only for subunit-notch.
 
 set -euo pipefail
 set +x
@@ -9,7 +15,7 @@ umask 077
 # A second, fail-closed barrier for a killed checkout. Only this helper's
 # generated credentials are removed; never touch the user's SSH files.
 if [ "$#" -eq 1 ] && [ "$1" = --cleanup-credentials ]; then
-  unset SOURCE_DEPLOY_KEY GIT_SSH_COMMAND
+  unset SOURCE_DEPLOY_KEY SOURCE_SEALED_TOKEN SOURCE_HANDOVER_KEY GIT_SSH_COMMAND
   temp_root=${RUNNER_TEMP:?RUNNER_TEMP is required}
   case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) temp_root=$(cygpath -u "$temp_root") ;;
@@ -76,9 +82,49 @@ if ! printf '%s' "$source_sha" | grep -Eq '^[0-9a-f]{40}$'; then
   exit 64
 fi
 
-if [ -z "${SOURCE_DEPLOY_KEY:-}" ]; then
-  echo "::error title=Private checkout unavailable::$component read-only deploy key is missing."
+token=''
+credential_dir=''
+# The header goes to curl on stdin, so the token never appears in a process list.
+revoke_token() {
+  printf 'header = "Authorization: Bearer %s"\n' "$token" \
+    | curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -K - -X DELETE \
+        -H 'Accept: application/vnd.github+json' https://api.github.com/installation/token 2>/dev/null || true
+}
+
+# shellcheck disable=SC2329 # invoked by trap
+cleanup() {
+  if [ -n "$token" ]; then
+    revoke_token >/dev/null
+    token=''
+  fi
+  if [ -n "$credential_dir" ]; then
+    rm -f "$credential_dir/key" "$credential_dir/known_hosts"
+    rmdir "$credential_dir"
+  fi
+}
+# Install the trap BEFORE opening, allocating or writing any credential: every later exit revokes the token.
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+base_sha=${SOURCE_BASE_SHA:-}
+if [ -n "${SOURCE_SEALED_TOKEN:-}" ]; then
+  repository=${source_repo#git@github.com:Subunit-UG/}
+  token=$(node "$(dirname -- "$0")/source-token.mjs" open "${repository%.git}") || exit 65
+fi
+unset SOURCE_SEALED_TOKEN SOURCE_HANDOVER_KEY SOURCE_BASE_SHA
+if [ -z "$token" ] && [ -z "${SOURCE_DEPLOY_KEY:-}" ]; then
+  echo "::error title=Private checkout unavailable::$component read access is missing."
   exit 65
+fi
+if [ -n "$token" ] && { ! [[ $token =~ ^ghs_[A-Za-z0-9._-]+$ ]] || [ "${#token}" -lt 20 ] || [ "${#token}" -gt 1024 ]; }; then
+  echo "::error title=Private checkout unavailable::$component read token has an unexpected form."
+  exit 65
+fi
+if [ -n "$base_sha" ] && { [ "$component" != subunit-notch ] || ! printf '%s' "$base_sha" | grep -Eq '^[0-9a-f]{40}$'; }; then
+  echo "base SHA is not allowed here or malformed" >&2
+  exit 64
 fi
 
 workspace=${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}
@@ -96,7 +142,6 @@ script_dir=$(dirname -- "$0")
 script_dir=$(cd -- "$script_dir" && pwd)
 private_root="$workspace/private"
 destination="$private_root/$component"
-credential_dir=''
 github_ed25519_fingerprint="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 
 if [ -e "$destination" ]; then
@@ -104,54 +149,53 @@ if [ -e "$destination" ]; then
   exit 66
 fi
 
-# shellcheck disable=SC2329 # invoked by trap
-cleanup() {
-  if [ -n "$credential_dir" ]; then
-    rm -f "$credential_dir/key" "$credential_dir/known_hosts"
-    rmdir "$credential_dir"
-  fi
-}
-# Install the trap BEFORE allocating or writing any credential.
-trap cleanup EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-credential_root=$temp_root
-if [ "$windows" = true ]; then
-  mkdir -p "$HOME/.ssh"
-  credential_root="$HOME/.ssh"
-fi
-credential_dir=$(mktemp -d "$credential_root/scai-checkout-credentials.XXXXXX")
-key_file="$credential_dir/key"
-known_hosts="$credential_dir/known_hosts"
-
 mkdir -p "$private_root"
 chmod 700 "$private_root"
-printf '%s\n' "$SOURCE_DEPLOY_KEY" > "$key_file"
-chmod 600 "$key_file"
-# Git/SSH/diagnostic children must not inherit the private key in their env.
-unset SOURCE_DEPLOY_KEY
-# OpenSSH >= 10 (macOS-Runner) schreibt die Banner-Kommentarzeile auf stdout;
-# nur Schluesselzeilen zaehlen, die Pruefung auf genau EINEN gepinnten Schluessel bleibt.
-{ ssh-keyscan -t ed25519 github.com 2>/dev/null || true; } | { grep -v '^#' || true; } > "$known_hosts"
-chmod 600 "$known_hosts"
+if [ -n "$token" ]; then
+  unset SOURCE_DEPLOY_KEY
+  source_repo="https://github.com/${source_repo#git@github.com:}"
+  # Only this process tree sees the header; no global or system Git configuration, no credential helper, no prompt.
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=3
+  export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+  GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$token" | base64 | tr -d '\r\n')"
+  export GIT_CONFIG_VALUE_0
+  export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+  export GIT_CONFIG_KEY_2=http.followRedirects GIT_CONFIG_VALUE_2=false
+else
+  credential_root=$temp_root
+  if [ "$windows" = true ]; then
+    mkdir -p "$HOME/.ssh"
+    credential_root="$HOME/.ssh"
+  fi
+  credential_dir=$(mktemp -d "$credential_root/scai-checkout-credentials.XXXXXX")
+  key_file="$credential_dir/key"
+  known_hosts="$credential_dir/known_hosts"
 
-host_key_count=$(wc -l < "$known_hosts" | tr -d '[:space:]')
-actual_fingerprint=$(ssh-keygen -lf "$known_hosts" -E sha256 | awk 'NR == 1 { print $2 }')
-if [ "$host_key_count" != "1" ] || [ "$actual_fingerprint" != "$github_ed25519_fingerprint" ]; then
-  echo "::error title=GitHub host verification failed::The pinned GitHub ED25519 host fingerprint did not match."
-  exit 68
+  printf '%s\n' "$SOURCE_DEPLOY_KEY" > "$key_file"
+  chmod 600 "$key_file"
+  # Git/SSH/diagnostic children must not inherit the private key in their env.
+  unset SOURCE_DEPLOY_KEY
+  # OpenSSH >= 10 (macOS-Runner) schreibt die Banner-Kommentarzeile auf stdout;
+  # nur Schluesselzeilen zaehlen, die Pruefung auf genau EINEN gepinnten Schluessel bleibt.
+  { ssh-keyscan -t ed25519 github.com 2>/dev/null || true; } | { grep -v '^#' || true; } > "$known_hosts"
+  chmod 600 "$known_hosts"
+
+  host_key_count=$(wc -l < "$known_hosts" | tr -d '[:space:]')
+  actual_fingerprint=$(ssh-keygen -lf "$known_hosts" -E sha256 | awk 'NR == 1 { print $2 }')
+  if [ "$host_key_count" != "1" ] || [ "$actual_fingerprint" != "$github_ed25519_fingerprint" ]; then
+    echo "::error title=GitHub host verification failed::The pinned GitHub ED25519 host fingerprint did not match."
+    exit 68
+  fi
+
+  # Git reparses this command through a shell: quote every path, including spaces
+  # and apostrophes, rather than relying on the outer assignment's quotes.
+  printf -v ssh_command '%q' "$ssh_bin"
+  printf -v key_arg '%q' "$key_file"
+  printf -v hosts_arg '%q' "UserKnownHostsFile=$known_hosts"
+  # Git Bash's PATH ssh and slash paths on Windows, with an isolated pin on ALL
+  # platforms. Disable global/user config and additional system host trust.
+  export GIT_SSH_COMMAND="$ssh_command -i $key_arg -F /dev/null -o IdentitiesOnly=yes -o $hosts_arg -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=yes"
 fi
-
-# Git reparses this command through a shell: quote every path, including spaces
-# and apostrophes, rather than relying on the outer assignment's quotes.
-printf -v ssh_command '%q' "$ssh_bin"
-printf -v key_arg '%q' "$key_file"
-printf -v hosts_arg '%q' "UserKnownHostsFile=$known_hosts"
-# Git Bash's PATH ssh and slash paths on Windows, with an isolated pin on ALL
-# platforms. Disable global/user config and additional system host trust.
-export GIT_SSH_COMMAND="$ssh_command -i $key_arg -F /dev/null -o IdentitiesOnly=yes -o $hosts_arg -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=yes"
 git init -q "$destination"
 if [ "$windows" = true ]; then
   git -C "$destination" config core.autocrlf false
@@ -200,7 +244,21 @@ if [ -n "$component_tag" ]; then
   fi
 fi
 
+if [ -n "$base_sha" ]; then
+  bash "$script_dir/run-confidential.sh" "checkout-$component-base" \
+    git -C "$destination" fetch --depth 200 origin "$base_sha" "$source_sha"
+fi
+
 git -C "$destination" remote remove origin
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1 GIT_CONFIG_KEY_2 GIT_CONFIG_VALUE_2
+if [ -n "$token" ]; then
+  revoked=$(revoke_token)
+  if [ "$revoked" != 204 ]; then
+    echo "::error title=Read token still valid::$component read token could not be revoked before private code runs."
+    exit 69
+  fi
+  token=''
+fi
 cleanup
 trap - EXIT HUP INT TERM
 unset GIT_SSH_COMMAND SOURCE_DEPLOY_KEY
