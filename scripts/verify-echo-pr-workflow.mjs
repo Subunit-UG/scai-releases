@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { inReadEnvironment, sourceReadErrors } from "./source-read-token.mjs";
+import { jobsOf } from "./signing-separation-policy.mjs";
+import { sourceReadErrors, sourceUrl } from "./source-read-token.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/echo-pr-check.yml", import.meta.url), "utf8");
 
@@ -8,8 +9,8 @@ const checks = [
   ["nur manueller Trigger", /workflow_dispatch:/u.test(workflow) && !/pull_request:|\npush:/u.test(workflow)],
   ["vollstaendiger SHA ist Pflicht", /\^\[0-9a-f\]\{40\}\$/u.test(workflow)],
   ["nur Leserechte", /permissions:\s*\n\s*contents: read/u.test(workflow)],
-  ["Lesetoken gilt nur für echo-server", sourceReadErrors(workflow, [{ id: "source-echo", repository: "echo-server" }]).length === 0],
-  ["Prüfung läuft in der geschützten Umgebung", inReadEnvironment(workflow)],
+  ["Lesezugang gilt nur für echo-server und nur für den Checkout",
+    sourceReadErrors(workflow, jobsOf(workflow).contracts ?? "", [{ access: "access", repository: sourceUrl("echo-server") }]).length === 0],
   ["Checkout nutzt die feste Allowlist", /checkout-private-source\.sh echo git@github\.com:Subunit-UG\/echo-server\.git/u.test(workflow)],
   ["Checkout ist SHA-gebunden", /checkout-private-source\.sh echo[^\n]+"\$SOURCE_SHA"/u.test(workflow)],
   ["Third-Party-Actions sind immutable gepinnt", !/uses:\s+[^\s@]+@(?![0-9a-f]{40}(?:\s|$))/u.test(workflow)],

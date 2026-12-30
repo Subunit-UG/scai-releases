@@ -2,8 +2,9 @@
 # Checkout one explicitly allowlisted private Fleet repository at an immutable
 # commit without exposing the credential, Git transport output, or a mutable ref.
 #
-# SOURCE_READ_TOKEN: short-lived app token for exactly this repository (contents: read). It is used over HTTPS, never
-# written to disk or a command line, and revoked before any private code runs.
+# SOURCE_SEALED_TOKEN, SOURCE_HANDOVER_KEY: short-lived app token for exactly this repository (contents: read), issued and
+# sealed by source-access.yml for this run. It is used over HTTPS, never written to disk or a command line, and revoked
+# before any private code runs.
 # SOURCE_DEPLOY_KEY: SSH deploy key, only for workflows that have not moved to the app.
 # SOURCE_BASE_SHA: optional second commit, only for subunit-notch.
 
@@ -14,7 +15,7 @@ umask 077
 # A second, fail-closed barrier for a killed checkout. Only this helper's
 # generated credentials are removed; never touch the user's SSH files.
 if [ "$#" -eq 1 ] && [ "$1" = --cleanup-credentials ]; then
-  unset SOURCE_DEPLOY_KEY SOURCE_READ_TOKEN GIT_SSH_COMMAND
+  unset SOURCE_DEPLOY_KEY SOURCE_SEALED_TOKEN SOURCE_HANDOVER_KEY GIT_SSH_COMMAND
   temp_root=${RUNNER_TEMP:?RUNNER_TEMP is required}
   case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) temp_root=$(cygpath -u "$temp_root") ;;
@@ -81,9 +82,38 @@ if ! printf '%s' "$source_sha" | grep -Eq '^[0-9a-f]{40}$'; then
   exit 64
 fi
 
-token=${SOURCE_READ_TOKEN:-}
+token=''
+credential_dir=''
+# The header goes to curl on stdin, so the token never appears in a process list.
+revoke_token() {
+  printf 'header = "Authorization: Bearer %s"\n' "$token" \
+    | curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -K - -X DELETE \
+        -H 'Accept: application/vnd.github+json' https://api.github.com/installation/token 2>/dev/null || true
+}
+
+# shellcheck disable=SC2329 # invoked by trap
+cleanup() {
+  if [ -n "$token" ]; then
+    revoke_token >/dev/null
+    token=''
+  fi
+  if [ -n "$credential_dir" ]; then
+    rm -f "$credential_dir/key" "$credential_dir/known_hosts"
+    rmdir "$credential_dir"
+  fi
+}
+# Install the trap BEFORE opening, allocating or writing any credential: every later exit revokes the token.
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 base_sha=${SOURCE_BASE_SHA:-}
-unset SOURCE_READ_TOKEN SOURCE_BASE_SHA
+if [ -n "${SOURCE_SEALED_TOKEN:-}" ]; then
+  repository=${source_repo#git@github.com:Subunit-UG/}
+  token=$(node "$(dirname -- "$0")/source-token.mjs" open "${repository%.git}") || exit 65
+fi
+unset SOURCE_SEALED_TOKEN SOURCE_HANDOVER_KEY SOURCE_BASE_SHA
 if [ -z "$token" ] && [ -z "${SOURCE_DEPLOY_KEY:-}" ]; then
   echo "::error title=Private checkout unavailable::$component read access is missing."
   exit 65
@@ -112,37 +142,12 @@ script_dir=$(dirname -- "$0")
 script_dir=$(cd -- "$script_dir" && pwd)
 private_root="$workspace/private"
 destination="$private_root/$component"
-credential_dir=''
 github_ed25519_fingerprint="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 
 if [ -e "$destination" ]; then
   echo "private checkout destination already exists" >&2
   exit 66
 fi
-
-# The header goes to curl on stdin, so the token never appears in a process list.
-revoke_token() {
-  printf 'header = "Authorization: Bearer %s"\n' "$token" \
-    | curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -K - -X DELETE \
-        -H 'Accept: application/vnd.github+json' https://api.github.com/installation/token 2>/dev/null || true
-}
-
-# shellcheck disable=SC2329 # invoked by trap
-cleanup() {
-  if [ -n "$token" ]; then
-    revoke_token >/dev/null
-    token=''
-  fi
-  if [ -n "$credential_dir" ]; then
-    rm -f "$credential_dir/key" "$credential_dir/known_hosts"
-    rmdir "$credential_dir"
-  fi
-}
-# Install the trap BEFORE allocating or writing any credential.
-trap cleanup EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 mkdir -p "$private_root"
 chmod 700 "$private_root"

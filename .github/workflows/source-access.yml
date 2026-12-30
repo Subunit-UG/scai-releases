@@ -1,0 +1,74 @@
+# Issues read access to exactly one private source, not startable on its own. The app key exists only in this short job, which
+# never sees private code. The job that checks out and runs the source receives the token sealed and only for this run.
+
+name: Source access (called)
+
+on:
+  workflow_call:
+    inputs:
+      repository:
+        required: true
+        type: string
+      wanted:
+        required: false
+        default: true
+        type: boolean
+    # The caller has to name the secret, but holds no value: the job below gets it from its environment source-read.
+    secrets:
+      CI_READ_APP_PRIVATE_KEY:
+        required: false
+    outputs:
+      sealed:
+        value: ${{ jobs.issue.outputs.sealed }}
+
+permissions:
+  contents: read
+
+jobs:
+  issue:
+    name: Lesetoken ausstellen
+    runs-on: ubuntu-24.04
+    environment: source-read
+    timeout-minutes: 5
+    outputs:
+      sealed: ${{ steps.seal.outputs.sealed }}
+    steps:
+      - name: Öffentliche Gate-Tools auschecken
+        if: inputs.wanted
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2, immutable
+        with:
+          path: gate
+          persist-credentials: false
+      - name: Quelle gegen die feste Liste prüfen
+        id: pin
+        if: inputs.wanted
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+        run: |
+          set -euo pipefail
+          [[ $REPOSITORY =~ ^git@github\.com:Subunit-UG/([a-z0-9-]+)\.git$ ]]
+          repository=${BASH_REMATCH[1]}
+          grep -Fq ":$REPOSITORY) ;;" gate/scripts/checkout-private-source.sh
+          echo "repository=$repository" >> "$GITHUB_OUTPUT"
+      # The checkout job revokes the token as soon as the source is there; this job must not do it before that.
+      - name: Lesetoken nur für diese Quelle holen
+        id: source
+        if: inputs.wanted
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
+        with:
+          app-id: ${{ vars.CI_READ_APP_ID }}
+          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+          owner: Subunit-UG
+          repositories: ${{ steps.pin.outputs.repository }}
+          permission-contents: read
+          skip-token-revoke: true
+      - name: Lesetoken für den Prüf-Job versiegeln
+        id: seal
+        if: inputs.wanted
+        env:
+          SOURCE_READ_TOKEN: ${{ steps.source.outputs.token }}
+          REPOSITORY: ${{ steps.pin.outputs.repository }}
+        run: |
+          set -euo pipefail
+          sealed=$(node gate/scripts/source-token.mjs seal "$REPOSITORY")
+          echo "sealed=$sealed" >> "$GITHUB_OUTPUT"

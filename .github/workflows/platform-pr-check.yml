@@ -51,6 +51,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   admin-console:
     name: admin-console
     if: inputs.component == 'admin-console'
@@ -62,6 +63,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   mail:
     name: mail
     if: inputs.component == 'mail'
@@ -73,6 +75,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   vault-store:
     name: vault-store
     if: inputs.component == 'vault-store'
@@ -84,6 +87,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   store:
     name: store
     if: inputs.component == 'store'
@@ -95,6 +99,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   os-app:
     name: os-app
     if: inputs.component == 'os-app'
@@ -106,6 +111,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   edge:
     name: edge
     if: inputs.component == 'edge'
@@ -117,6 +123,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   server:
     name: server
     if: inputs.component == 'server'
@@ -128,6 +135,7 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   units-app:
     name: units-app
     if: inputs.component == 'units-app'
@@ -140,3 +148,4 @@ jobs:
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+      SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}

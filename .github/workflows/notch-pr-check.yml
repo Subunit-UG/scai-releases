@@ -38,10 +38,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  access:
+    name: Lesezugang
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/mac-notch.git
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   checks:
     name: Notch Selbsttests und Beweise
+    needs: access
     runs-on: macos-latest
-    environment: source-read
+    environment: source-use
     timeout-minutes: 75
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
@@ -65,19 +74,11 @@ jobs:
           fi
           echo "PASS notch-pr-check-pins (source-sha=$SOURCE_SHA)"
 
-      - name: Lesetoken nur für diese Quelle holen
-        id: source-subunit-notch
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
-          owner: Subunit-UG
-          repositories: mac-notch
-          permission-contents: read
       - name: Notch exakt und read-only auschecken
         env:
           SOURCE_BASE_SHA: ${{ inputs.base_sha }}
-          SOURCE_READ_TOKEN: ${{ steps.source-subunit-notch.outputs.token }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
         run: bash gate/scripts/checkout-private-source.sh subunit-notch git@github.com:Subunit-UG/mac-notch.git "$SOURCE_SHA"
 
       # Diagnose fuer den wackeligen Schritt update-logic: nur mit Einmal-Schluessel, vor den Pruefschritten

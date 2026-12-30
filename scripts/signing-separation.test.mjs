@@ -154,16 +154,20 @@ test("notch-build.yml Gegenprobe: Store-Weg ohne die eingebettete App, anderes T
   assert.notDeepEqual(signedBuildErrors("notch-build.yml", text.replace("--timestamp secure --with zentrale ;;", "--timestamp none --with zentrale ;;")), []);
 });
 
-// Lesezugang des Notch-Baus: je Quelle ein Token nur für dieses Repo, nur Lesen, nur in der geschützten Umgebung.
+// Lesezugang des Notch-Baus: je Quelle ein eigener Ausstell-Job, der Bau sieht nur versiegelte Tokens und nie den App-Schlüssel.
 for (const [title, from, to, message] of [
-  ["Bau-Job ohne geschützte Umgebung", "    environment: source-read\n", "", /only the environment for source access/],
-  ["Token für zwei Repos", "          repositories: mac-notch\n", "          repositories: mac-notch,notch-zentrale\n", /limited to mac-notch/],
-  ["Token für alle Repos", "          repositories: notch-zentrale\n", "", /limited to notch-zentrale/],
-  ["Token mit Schreibrecht", "          permission-contents: read\n", "          permission-contents: write\n", /contents read/],
-  ["Token geht an einen zweiten Schritt", "      - name: Lesetoken nur für diese Quelle holen\n", "      - name: Zusatz\n        env:\n          X: ${{ steps.source-subunit-notch.outputs.token }}\n        run: true\n      - name: Lesetoken nur für diese Quelle holen\n", /only reach its checkout step/],
-  ["alter Deploy-Key daneben", "          SOURCE_READ_TOKEN: ", "          SOURCE_DEPLOY_KEY: x\n          SOURCE_READ_TOKEN: ", /no deploy key/],
+  ["Bau-Job ohne geschützte Umgebung", "    environment: source-use\n", "", /protected environment source-use/],
+  ["Zugang zu einem anderen Repo", "      repository: git@github.com:Subunit-UG/mac-notch.git\n", "      repository: git@github.com:Subunit-UG/infra-auth.git\n", /access-notch: access must be limited/],
+  ["zweite Quelle auch ohne Developer-ID", "      wanted: ${{ inputs.signing == 'developer-id' }}\n", "", /access-zentrale: access must be limited/],
+  ["App-Schlüssel im Bau-Job", "    outputs:\n      handover_sha256", "    env:\n      X: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}\n    outputs:\n      handover_sha256", /app key must never reach a job with private code/],
+  ["Übergabeschlüssel in einem weiteren Schritt", "          SOURCE_SEALED_TOKEN: ", "          X: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}\n          SOURCE_SEALED_TOKEN: ", /handover key may only be bound/],
+  ["alter Deploy-Key daneben", "          SOURCE_SEALED_TOKEN: ", "          SOURCE_DEPLOY_KEY: x\n          SOURCE_SEALED_TOKEN: ", /no deploy key/],
 ]) test(`notch-build.yml Gegenprobe: ${title}`, () => {
   const text = read("notch-build.yml");
   assert.ok(text.includes(from), "Stelle fehlt");
   assert.match(signedBuildErrors("notch-build.yml", text.replace(from, () => to)).join("\n"), message);
+});
+
+test("Übergabeschlüssel gilt als Quellzugang und bleibt außerhalb der Umgebung release", () => {
+  assert.deepEqual(jobViolations("jobs:\n".replace(/^/, "\n") + "  a:\n    environment: release\n    env:\n      X: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}\n"), ["a: private source inside the release environment"]);
 });

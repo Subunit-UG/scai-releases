@@ -5,6 +5,9 @@ import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { generateKeyPairSync } from "node:crypto";
+
+import { seal } from "./source-token.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HELPER = join(ROOT, "scripts/checkout-private-source.sh");
@@ -425,14 +428,17 @@ elif [ "\${3:-}" = rev-parse ]; then printf '%s\\n' "$MOCK_SOURCE_SHA"; fi`);
 
 // App token over HTTPS: used only in the environment of Git, revoked before private code runs, never printed or stored.
 const READ_TOKEN = `ghs_${"A1b2".repeat(9)}`;
-function withToken({ component = "u1-chat", repository = "infra-u1-chat", revoke = "204", failure = "", tag = "", env = {} } = {}) {
+const HANDOVER = generateKeyPairSync("rsa", { modulusLength: 3072, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+const RUN = { GITHUB_RUN_ID: "4711", GITHUB_RUN_ATTEMPT: "1" };
+function withToken({ component = "u1-chat", repository = "infra-u1-chat", revoke = "204", failure = "", tag = "", token = READ_TOKEN, sealedFor = repository, existing = false, env = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), "scai-read-token-test-"));
   const [bin, runner, workspace, log] = ["bin", "runner", "workspace", "log"].map((name) => join(root, name));
   for (const path of [bin, runner, workspace, log]) mkdirSync(path);
+  if (existing) mkdirSync(join(workspace, "private", component), { recursive: true });
   for (const name of ["ssh", "ssh-keyscan", "ssh-keygen"]) writeMock(bin, name, 'echo ssh >> "$MOCK_LOG/calls"');
   writeMock(bin, "git", `
 printf 'git %s\\n' "$*" >> "$MOCK_LOG/calls"
-env | grep -E '^(GIT_|SOURCE_)' | sort > "$MOCK_LOG/git-env"
+env | grep -E '^(GIT_|SOURCE_)|PRIVATE KEY' | sort > "$MOCK_LOG/git-env"
 case "$1" in
   init) mkdir -p "$3/.git" ;;
   -C)
@@ -446,7 +452,7 @@ env | grep -E '^(GIT_CONFIG_(COUNT|KEY|VALUE)|SOURCE_)' > "$MOCK_LOG/curl-env" |
 printf '%s' "$MOCK_REVOKE"`);
   const result = spawnSync("bash", [HELPER, component, `git@github.com:Subunit-UG/${repository}.git`, SHA, ...(tag ? [tag] : [])], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: runner, SOURCE_READ_TOKEN: READ_TOKEN, MOCK_LOG: log, MOCK_REVOKE: revoke, MOCK_FAILURE: failure, MOCK_SHA: SHA, ...env },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: runner, ...RUN, SOURCE_SEALED_TOKEN: seal(token, sealedFor, RUN, HANDOVER.publicKey), SOURCE_HANDOVER_KEY: HANDOVER.privateKey, MOCK_LOG: log, MOCK_REVOKE: revoke, MOCK_FAILURE: failure, MOCK_SHA: SHA, ...env },
   });
   const file = (name) => (existsSync(join(log, name)) ? readFileSync(join(log, name), "utf8") : "");
   const seen = { status: result.status, output: result.stdout + result.stderr, calls: file("calls"), gitEnv: file("git-env"), stdin: file("curl-stdin"), curlEnv: file("curl-env"), left: readdirSync(runner, { recursive: true }).filter((name) => /credential|key|known/.test(name)) };
@@ -464,7 +470,7 @@ test("the app token reaches Git only through its environment and is revoked befo
   for (const line of [`GIT_CONFIG_VALUE_0=AUTHORIZATION: basic ${basic}`, "GIT_CONFIG_KEY_0=http.https://github.com/.extraheader", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_KEY_1=credential.helper", "GIT_CONFIG_VALUE_1=", "GIT_CONFIG_VALUE_2=false", "GIT_TERMINAL_PROMPT=0"]) {
     assert.ok(seen.gitEnv.split("\n").includes(line), line.replace(basic, "…"));
   }
-  assert.doesNotMatch(seen.gitEnv, /^SOURCE_|^GIT_SSH_COMMAND/m);
+  assert.doesNotMatch(seen.gitEnv, /^SOURCE_|^GIT_SSH_COMMAND|PRIVATE KEY/m);
   assert.doesNotMatch(seen.calls, /^ssh/m);
   assert.equal(seen.stdin, `header = "Authorization: Bearer ${READ_TOKEN}"\n`);
   assert.equal(seen.curlEnv, "", "the header is gone before anything else runs");
@@ -494,17 +500,21 @@ test("a failed fetch still revokes the token", () => {
   assert.ok(!seen.output.includes(READ_TOKEN));
 });
 
-for (const [name, value] of [["line break", `${READ_TOKEN}\nheader = "X: y"`], ["quote", `${READ_TOKEN}"`], ["other kind", "gho_" + "A".repeat(36)], ["too short", "ghs_abc"]]) {
-  test(`a malformed token is refused before any call (${name})`, () => {
-    const seen = withToken({ env: { SOURCE_READ_TOKEN: value } });
-    assert.equal(seen.status, 65, seen.output);
-    assert.equal(seen.calls, "");
-    assert.ok(!seen.output.includes(value.split("\n")[0]));
-  });
-}
+for (const [name, options] of [
+  ["for another repository", { sealedFor: "infra-auth" }],
+  ["of another run", { env: { GITHUB_RUN_ID: "4712" } }],
+  ["of an earlier attempt", { env: { GITHUB_RUN_ATTEMPT: "2" } }],
+  ["that is not sealed", { env: { SOURCE_SEALED_TOKEN: READ_TOKEN } }],
+  ["without the handover key", { env: { SOURCE_HANDOVER_KEY: "" } }],
+]) test(`a token ${name} is refused before any call`, () => {
+  const seen = withToken({ ...options, env: { SOURCE_DEPLOY_KEY: "PRIVATE_DEPLOY_KEY_CANARY", ...options.env } });
+  assert.equal(seen.status, 65, seen.output);
+  assert.equal(seen.calls, "");
+  assert.ok(!seen.output.includes(READ_TOKEN));
+});
 
 test("the newer long token form is accepted", () => {
-  assert.equal(withToken({ env: { SOURCE_READ_TOKEN: `ghs_1234567_${"eyJ-_a.".repeat(70)}` } }).status, 0);
+  assert.equal(withToken({ token: `ghs_1234567_${"eyJ-_a.".repeat(70)}` }).status, 0);
 });
 
 test("the comparison base is fetched only for the notch and only as a full SHA", () => {
@@ -522,4 +532,15 @@ test("a component tag is resolved while the token is still valid", () => {
   const seen = withToken({ component: "sonar-tauri", repository: "sonar-tauri", tag: "v1.2.3" });
   assert.equal(seen.status, 0, seen.output);
   assert.ok(seen.calls.indexOf("refs/tags/v1.2.3") > 0 && seen.calls.indexOf("refs/tags/v1.2.3") < seen.calls.indexOf("curl "));
+});
+
+for (const [name, status, options] of [
+  ["a malformed base", 64, { component: "subunit-notch", repository: "mac-notch", env: { SOURCE_BASE_SHA: "main" } }],
+  ["a base for another source", 64, { env: { SOURCE_BASE_SHA: "b".repeat(40) } }],
+  ["an existing destination", 66, { existing: true }],
+]) test(`an early exit still revokes the opened token: ${name}`, () => {
+  const seen = withToken(options);
+  assert.equal(seen.status, status, seen.output);
+  assert.equal(revocations(seen.calls), 1);
+  assert.doesNotMatch(seen.calls, /^git/m);
 });

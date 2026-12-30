@@ -57,11 +57,20 @@ jobs:
           done
           echo "PASS fleet-inputs (release-id=$RELEASE_ID)"
 
+  access-u1-chat:
+    name: Lesezugang
+    needs: preflight
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/infra-u1-chat.git
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   u1-chat:
     name: u1-chat · A5/A7 boundaries
-    needs: preflight
+    needs: access-u1-chat
     runs-on: ubuntu-24.04
-    environment: source-read
+    environment: source-use
     timeout-minutes: 15
     steps:
       - name: Öffentliche Gate-Tools auschecken
@@ -70,18 +79,10 @@ jobs:
           path: gate
           persist-credentials: false
 
-      - name: Lesetoken nur für diese Quelle holen
-        id: source-u1-chat
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
-          owner: Subunit-UG
-          repositories: infra-u1-chat
-          permission-contents: read
       - name: u1-chat exakt und read-only auschecken
         env:
-          SOURCE_READ_TOKEN: ${{ steps.source-u1-chat.outputs.token }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access-u1-chat.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
           SOURCE_SHA: ${{ inputs.u1_chat_sha }}
         run: bash gate/scripts/checkout-private-source.sh u1-chat git@github.com:Subunit-UG/infra-u1-chat.git "$SOURCE_SHA"
 
@@ -120,11 +121,20 @@ jobs:
         shell: bash
         run: rm -rf -- "$GITHUB_WORKSPACE/private/u1-chat"
 
+  access-atlas:
+    name: Lesezugang
+    needs: preflight
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/infra-atlas.git
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   atlas:
     name: Atlas · A6 trust and clearance
-    needs: preflight
+    needs: access-atlas
     runs-on: ubuntu-24.04
-    environment: source-read
+    environment: source-use
     timeout-minutes: 40
     services:
       postgres:
@@ -175,18 +185,10 @@ jobs:
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres \
             -v ON_ERROR_STOP=1 -c 'CREATE DATABASE memory_ci'
 
-      - name: Lesetoken nur für diese Quelle holen
-        id: source-atlas
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
-          owner: Subunit-UG
-          repositories: infra-atlas
-          permission-contents: read
       - name: Atlas exakt und read-only auschecken
         env:
-          SOURCE_READ_TOKEN: ${{ steps.source-atlas.outputs.token }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access-atlas.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
           SOURCE_SHA: ${{ inputs.atlas_sha }}
         run: bash gate/scripts/checkout-private-source.sh atlas git@github.com:Subunit-UG/infra-atlas.git "$SOURCE_SHA"
 
@@ -248,11 +250,20 @@ jobs:
         shell: bash
         run: rm -rf -- "$GITHUB_WORKSPACE/private/atlas"
 
+  access-auth:
+    name: Lesezugang
+    needs: preflight
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/infra-auth.git
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   subunit-auth:
     name: subunit-auth · A7 consent and DSAR
-    needs: preflight
+    needs: access-auth
     runs-on: ubuntu-24.04
-    environment: source-read
+    environment: source-use
     timeout-minutes: 15
     env:
       DATABASE_URL: postgres://release-gate:release-gate@127.0.0.1:9/release-gate
@@ -280,18 +291,10 @@ jobs:
           echo "JWT_PRIVATE_KEY_PATH=$RUNNER_TEMP/jwt-private.pem" >> "$GITHUB_ENV"
           echo "JWT_PUBLIC_KEY_PATH=$RUNNER_TEMP/jwt-public.pem" >> "$GITHUB_ENV"
 
-      - name: Lesetoken nur für diese Quelle holen
-        id: source-subunit-auth
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
-          owner: Subunit-UG
-          repositories: infra-auth
-          permission-contents: read
       - name: subunit-auth exakt und read-only auschecken
         env:
-          SOURCE_READ_TOKEN: ${{ steps.source-subunit-auth.outputs.token }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access-auth.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
           SOURCE_SHA: ${{ inputs.auth_sha }}
         run: bash gate/scripts/checkout-private-source.sh subunit-auth git@github.com:Subunit-UG/infra-auth.git "$SOURCE_SHA"
 
@@ -315,11 +318,20 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/jwt-private.pem" "$RUNNER_TEMP/jwt-public.pem"
 
+  access-echo:
+    name: Lesezugang
+    needs: preflight
+    uses: ./.github/workflows/source-access.yml
+    with:
+      repository: git@github.com:Subunit-UG/echo-server.git
+    secrets:
+      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+
   echo:
     name: Echo · A7 consent and retention
-    needs: preflight
+    needs: access-echo
     runs-on: ubuntu-24.04
-    environment: source-read
+    environment: source-use
     timeout-minutes: 15
     steps:
       - name: Öffentliche Gate-Tools auschecken
@@ -333,18 +345,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Lesetoken nur für diese Quelle holen
-        id: source-echo
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
-          owner: Subunit-UG
-          repositories: echo-server
-          permission-contents: read
       - name: Echo exakt und read-only auschecken
         env:
-          SOURCE_READ_TOKEN: ${{ steps.source-echo.outputs.token }}
+          SOURCE_SEALED_TOKEN: ${{ needs.access-echo.outputs.sealed }}
+          SOURCE_HANDOVER_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
           SOURCE_SHA: ${{ inputs.echo_sha }}
         run: bash gate/scripts/checkout-private-source.sh echo git@github.com:Subunit-UG/echo-server.git "$SOURCE_SHA"
 
