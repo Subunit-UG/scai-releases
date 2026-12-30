@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createPublicKey, generateKeyPairSync } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { open, seal } from "./source-token.mjs";
+import { handoverKey, open, seal } from "./source-token.mjs";
 
 const pair = (modulusLength) => generateKeyPairSync("rsa", { modulusLength, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
 const KEY = pair(3072), OTHER = pair(3072), WEAK = pair(2048);
@@ -40,17 +39,15 @@ test("weak keys, foreign tokens and a missing binding are refused", () => {
   for (const [repository, env] of [["", RUN], ["a/b", RUN], ["mac-notch", {}], ["mac-notch", { GITHUB_RUN_ID: "11" }]]) assert.throws(() => seal(TOKEN, repository, env, KEY.publicKey), /required/);
 });
 
-test("the stored public key is strong and the command line never shows a token or a key", () => {
-  const stored = createPublicKey(Buffer.from(readFileSync(new URL("../config/source-handover-public-key.b64", import.meta.url), "utf8").trim(), "base64"));
-  assert.equal(stored.asymmetricKeyType, "rsa");
-  assert.ok(stored.asymmetricKeyDetails.modulusLength >= 3072);
+test("the command line seals only for known components and never shows a token or a key", () => {
+  for (const name of ["", "unknown", "../source-handover/server", "server.pem"]) assert.throws(() => handoverKey(name), /handover key for this component is missing/);
   const run = (args, env) => spawnSync(process.execPath, [TOOL, ...args], { encoding: "utf8", env: { ...process.env, ...RUN, ...env } });
-  const sealed = run(["seal", "mac-notch"], { SOURCE_READ_TOKEN: TOKEN });
+  const sealed = run(["seal", "mac-notch", "subunit-notch"], { SOURCE_READ_TOKEN: TOKEN });
   assert.equal(sealed.status, 0, sealed.stderr);
   assert.match(sealed.stdout, /^v1(?:\.[A-Za-z0-9_-]+){4}$/);
   const own = seal(TOKEN, "mac-notch", RUN, KEY.publicKey);
   assert.equal(run(["open", "mac-notch"], { SOURCE_SEALED_TOKEN: own, SOURCE_HANDOVER_KEY: KEY.privateKey }).stdout, TOKEN);
-  for (const [args, env] of [[["open", "infra-auth"], { SOURCE_SEALED_TOKEN: own, SOURCE_HANDOVER_KEY: KEY.privateKey }], [["open", "mac-notch"], { SOURCE_SEALED_TOKEN: own, SOURCE_HANDOVER_KEY: "broken" }], [["seal", "mac-notch"], { SOURCE_READ_TOKEN: "x" }], [["show", "mac-notch"], {}], [["seal"], { SOURCE_READ_TOKEN: TOKEN }]]) {
+  for (const [args, env] of [[["open", "infra-auth"], { SOURCE_SEALED_TOKEN: own, SOURCE_HANDOVER_KEY: KEY.privateKey }], [["open", "mac-notch"], { SOURCE_SEALED_TOKEN: own, SOURCE_HANDOVER_KEY: "broken" }], [["seal", "mac-notch", "subunit-notch"], { SOURCE_READ_TOKEN: "x" }], [["seal", "mac-notch", "unknown"], { SOURCE_READ_TOKEN: TOKEN }], [["seal", "mac-notch"], { SOURCE_READ_TOKEN: TOKEN }], [["open", "mac-notch", "subunit-notch"], { SOURCE_SEALED_TOKEN: own, SOURCE_HANDOVER_KEY: KEY.privateKey }], [["show", "mac-notch"], {}], [["seal"], { SOURCE_READ_TOKEN: TOKEN }]]) {
     const result = run(args, env);
     assert.equal(result.status, 65, args.join(" "));
     assert.equal(result.stdout, "");

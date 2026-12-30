@@ -1,5 +1,6 @@
 # Issues read access to exactly one private source, not startable on its own. The app key exists only in this short job, which
-# never sees private code. The job that checks out and runs the source receives the token sealed and only for this run.
+# never sees private code. The job that checks out and runs the source receives the token sealed, only for this run and only
+# for its own component: every component has its own handover key in its own environment source-use-<component>.
 
 name: Source access (called)
 
@@ -7,6 +8,9 @@ on:
   workflow_call:
     inputs:
       repository:
+        required: true
+        type: string
+      consumer:
         required: true
         type: string
       wanted:
@@ -68,7 +72,8 @@ jobs:
         env:
           SOURCE_READ_TOKEN: ${{ steps.source.outputs.token }}
           REPOSITORY: ${{ steps.pin.outputs.repository }}
+          CONSUMER: ${{ inputs.consumer }}
         run: |
           set -euo pipefail
-          sealed=$(node gate/scripts/source-token.mjs seal "$REPOSITORY")
+          sealed=$(node gate/scripts/source-token.mjs seal "$REPOSITORY" "$CONSUMER")
           echo "sealed=$sealed" >> "$GITHUB_OUTPUT"

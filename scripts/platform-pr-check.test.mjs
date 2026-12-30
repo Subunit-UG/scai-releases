@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { jobsOf } from "./signing-separation-policy.mjs";
+import { handoverKey } from "./source-token.mjs";
 import { issuingJobErrors, sourceReadErrors, tokenStep } from "./source-read-token.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -52,7 +53,7 @@ test("private output stays suppressed, only the sealed envelope is uploaded, and
   assert.deepEqual(executed, ['bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh']);
   assert.doesNotMatch(code(steps), /continue-on-error|actions\/cache| cache: /);
   assert.deepEqual([...steps.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]), ["CI_READ_APP_PRIVATE_KEY", "SOURCE_HANDOVER_PRIVATE_KEY"]);
-  assert.deepEqual(sourceReadErrors(steps, jobsOf(steps).check, [{ access: "access", repository: "${{ inputs.repository }}" }]), []);
+  assert.deepEqual(sourceReadErrors(steps, jobsOf(steps).check, "${{ inputs.component }}", [{ access: "access", repository: "${{ inputs.repository }}" }]), []);
   const uploads = blocks.filter((block) => block.includes("upload-artifact"));
   assert.equal(uploads.length, 1);
   assert.ok(uploads[0].includes("if: failure() && steps.checks.outcome == 'failure' && inputs.diagnostic_public_key_base64 != ''\n"));
@@ -133,7 +134,7 @@ test("the issuing job checks the fixed list first and hands the token out only s
   assert.ok(job.indexOf('grep -Fq ":$REPOSITORY) ;;" gate/scripts/checkout-private-source.sh\n') > 0);
   assert.ok(job.indexOf("grep -Fq") < job.indexOf("create-github-app-token@"));
   assert.equal(job.split("steps.source.outputs").length, 2);
-  assert.match(job, /SOURCE_READ_TOKEN: \$\{\{ steps\.source\.outputs\.token \}\}\n {10}REPOSITORY: [^\n]+\n {8}run: \|\n {10}set -euo pipefail\n {10}sealed=\$\(node gate\/scripts\/source-token\.mjs seal "\$REPOSITORY"\)\n/);
+  assert.match(job, /SOURCE_READ_TOKEN: \$\{\{ steps\.source\.outputs\.token \}\}\n {10}REPOSITORY: [^\n]+\n {10}CONSUMER: \$\{\{ inputs\.consumer \}\}\n {8}run: \|\n {10}set -euo pipefail\n {10}sealed=\$\(node gate\/scripts\/source-token\.mjs seal "\$REPOSITORY" "\$CONSUMER"\)\n/);
   assert.match(job, /^ {4}outputs:\n {6}sealed: \$\{\{ steps\.seal\.outputs\.sealed \}\}\n/m);
   assert.equal([...issuing.matchAll(/outputs\./g)].length, 5);
 });
@@ -143,7 +144,7 @@ for (const [name, before, after, message] of [
   ["a further permission", "          permission-contents: read\n", "          permission-contents: read\n          permission-issues: write\n", /only read contents/],
   ["no permission limit", "          permission-contents: read\n", "", /only read contents/],
   ["every repository", "          repositories: ${{ steps.pin.outputs.repository }}\n", "", /limited to one repository/],
-  ["another environment", "environment: source-read", "environment: source-use", /environment source-read/],
+  ["another environment", "environment: source-read", "environment: source-use-server", /environment source-read/],
   ["private code", "          sealed=$(node", "          bash gate/scripts/run-confidential.sh x true\n          sealed=$(node", /private code or packages/],
   ["package installation", "          sealed=$(node", "          npm ci\n          sealed=$(node", /private code or packages/],
   ["a foreign action", "      - name: Quelle gegen", "      - uses: someone/action@v1\n      - name: Quelle gegen", /unexpected action/],
@@ -152,4 +153,18 @@ for (const [name, before, after, message] of [
   const job = jobsOf(issuing).issue;
   assert.ok(job.includes(before));
   assert.match(issuingJobErrors(job.replace(before, () => after)).join("\n"), message);
+});
+
+test("every consuming component has its own strong handover key, and no key is shared", () => {
+  const folder = new URL("../config/source-handover/", import.meta.url), used = new Set(options);
+  const keys = Object.fromEntries(readdirSync(folder).sort().map((name) => [name.replace(/\.pem$/, ""), read(`config/source-handover/${name}`)]));
+  for (const text of Object.values(workflows)) for (const [, name] of text.matchAll(/^ {6}consumer: ([a-z0-9-]+)$/gm)) used.add(name);
+  assert.deepEqual(Object.keys(keys), [...used].sort());
+  assert.equal(new Set(Object.values(keys)).size, used.size);
+  for (const name of used) {
+    assert.match(keys[name], /^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----\n$/, name);
+    const key = handoverKey(name);
+    assert.equal(key.asymmetricKeyType, "rsa");
+    assert.ok(key.asymmetricKeyDetails.modulusLength >= 3072, name);
+  }
 });

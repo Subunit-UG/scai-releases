@@ -43,6 +43,7 @@ jobs:
     uses: ./.github/workflows/source-access.yml
     with:
       repository: git@github.com:Subunit-UG/mac-notch.git
+      consumer: subunit-notch
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
 
@@ -50,7 +51,7 @@ jobs:
     name: Notch Selbsttests und Beweise
     needs: access
     runs-on: macos-latest
-    environment: source-use
+    environment: source-use-subunit-notch
     timeout-minutes: 75
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}

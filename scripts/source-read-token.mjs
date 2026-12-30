@@ -1,6 +1,7 @@
 // The one accepted way for a workflow to read a private source. source-access.yml issues a short-lived app token for exactly one
 // repository, contents read-only, in the protected environment source-read and seals it for this run. The job that checks out
-// and runs the source opens it in the environment source-use. No job ever holds the app key next to private code.
+// and runs the source opens it in the environment source-use-<component>, which holds a key of its own. No job ever holds the
+// app key next to private code, and no component can open the token of another.
 export const APP_KEY = "CI_READ_APP_PRIVATE_KEY";
 export const HANDOVER_KEY = "SOURCE_HANDOVER_PRIVATE_KEY";
 
@@ -23,7 +24,7 @@ export function tokenStep(id, repository, extra = []) {
   ].join("\n");
 }
 
-export function accessJob(job, repository, { needs, wanted } = {}) {
+export function accessJob(job, repository, consumer, { needs, wanted } = {}) {
   return [
     `  ${job}:`,
     "    name: Lesezugang",
@@ -31,6 +32,7 @@ export function accessJob(job, repository, { needs, wanted } = {}) {
     "    uses: ./.github/workflows/source-access.yml",
     "    with:",
     `      repository: ${repository}`,
+    `      consumer: ${consumer}`,
     ...(wanted ? [`      wanted: ${wanted}`] : []),
     "    secrets:",
     `      ${APP_KEY}: \${{ secrets.${APP_KEY} }}`,
@@ -41,19 +43,20 @@ export function accessJob(job, repository, { needs, wanted } = {}) {
 const count = (text, part) => text.split(part).length - 1;
 export const environmentOf = (job) => [...job.matchAll(/^\s+environment:[ \t]*(.*)$/gm)].map((match) => match[1]).join(",");
 
-// job: the text of the job that checks the sources out. sources: [{ access, repository, needs?, wanted? }].
-export function sourceReadErrors(workflow, job, sources) {
+// job: the text of the job that checks the sources out. consumer: the component whose code runs there.
+// sources: [{ access, repository, needs?, wanted? }].
+export function sourceReadErrors(workflow, job, consumer, sources) {
   const errors = [];
   const need = (condition, message) => { if (!condition) errors.push(message); };
   for (const { access, repository, ...options } of sources) {
-    need(count(`${workflow}\n`, accessJob(access, repository, options)) === 1, `${access}: access must be limited to ${repository}`);
+    need(count(`${workflow}\n`, accessJob(access, repository, consumer, options)) === 1, `${access}: access must be limited to ${repository} and sealed for ${consumer}`);
     need(count(workflow, `needs.${access}.outputs`) === 1
       && count(job, `          SOURCE_SEALED_TOKEN: \${{ needs.${access}.outputs.sealed }}\n          SOURCE_HANDOVER_KEY: \${{ secrets.${HANDOVER_KEY} }}\n`) === 1,
     `${access}: the sealed token may only reach its checkout step`);
     need(new RegExp(`^ {4}needs: (?:${access}|\\[(?:[a-z0-9-]+, )*${access}(?:, [a-z0-9-]+)*\\])$`, "m").test(job), `${access}: the checkout job must wait for its access`);
   }
   need(count(job, `secrets.${HANDOVER_KEY}`) === sources.length, "the handover key may only be bound to the checkout steps");
-  need(environmentOf(job) === "source-use", "the checkout job must run in the protected environment source-use");
+  need(environmentOf(job) === `source-use-${consumer}`, `the checkout job must run in the protected environment source-use-${consumer}`);
   need(!job.includes(APP_KEY) && !job.includes("create-github-app-token@"), "the app key must never reach a job with private code");
   need(!/DEPLOY_KEY/.test(job), "no deploy key next to the read app");
   return errors;

@@ -46,6 +46,7 @@ export const SIGNED_BUILDS = {
   "notch-build.yml": {
     product: "notch",
     buildSecrets: ["SOURCE_HANDOVER_PRIVATE_KEY"],
+    consumer: "subunit-notch",
     sources: [
       { access: "access-notch", repository: sourceUrl("mac-notch") },
       { access: "access-zentrale", repository: sourceUrl("notch-zentrale"), wanted: "${{ inputs.signing == 'developer-id' }}" },
@@ -101,7 +102,7 @@ export function signedBuildErrors(name, text) {
   // Bau-Job: nur Quellzugang, keine Umgebung ausser der fuer den Lesezugang, keine Signier-Identitaet.
   need(same(secretsOf(build), spec.buildSecrets), "build job: only the source-access secrets");
   if (spec.sources) {
-    for (const error of sourceReadErrors(text, build, spec.sources)) need(false, `build job: ${error}`);
+    for (const error of sourceReadErrors(text, build, spec.consumer, spec.sources)) need(false, `build job: ${error}`);
   } else {
     need(!/^\s+environment:/m.test(build), "build job: no environment");
   }

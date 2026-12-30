@@ -35,6 +35,7 @@ jobs:
     uses: ./.github/workflows/source-access.yml
     with:
       repository: git@github.com:Subunit-UG/infra-auth.git
+      consumer: subunit-auth
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
 
@@ -42,7 +43,7 @@ jobs:
     name: subunit-auth consent, DSAR and boundary
     needs: access
     runs-on: ubuntu-24.04
-    environment: source-use
+    environment: source-use-subunit-auth
     timeout-minutes: 15
     services:
       postgres:

@@ -35,7 +35,7 @@ export function validateFleetSourceWorkflow(workflow, checkoutHelper) {
   ]) {
     require(workflow.includes(`${input}:`), `${component}: immutable SHA input is missing`);
     const source = { access, repository: sourceUrl(repository.slice("Subunit-UG/".length, -".git".length)), needs: "preflight" };
-    for (const error of sourceReadErrors(workflow, jobs[component] ?? "", [source])) require(false, `${component}: ${error}`);
+    for (const error of sourceReadErrors(workflow, jobs[component] ?? "", component, [source])) require(false, `${component}: ${error}`);
     require(workflow.includes(`checkout-private-source.sh ${component} git@github.com:${repository}`), `${component}: allowlisted exact checkout is missing`);
     require(workflow.includes(`rm -rf -- "$GITHUB_WORKSPACE/private/${component}"`), `${component}: ephemeral private checkout cleanup is missing`);
     require(checkoutHelper.includes(`${component}:git@github.com:${repository})`), `${component}: checkout helper repository allowlist is missing`);

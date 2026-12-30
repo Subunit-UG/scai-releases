@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Hands a short-lived read token from the job that may issue it to the job that checks out and runs private code.
-// The issuing job seals the token with the public key in config/; only the environment source-use holds the private key.
+// The issuing job seals the token with the public key of the consuming component (config/source-handover/).
+// Only the environment source-use-<component> holds the matching private key, so no component can open the token of another.
 // Repository, run and attempt are authenticated, so a sealed token opens only where it was meant to be used.
-//   source-token.mjs seal <repository>   token in SOURCE_READ_TOKEN                          → sealed token on stdout
-//   source-token.mjs open <repository>   SOURCE_SEALED_TOKEN, SOURCE_HANDOVER_KEY (PEM)      → token on stdout
+//   source-token.mjs seal <repository> <component>   token in SOURCE_READ_TOKEN                       → sealed token on stdout
+//   source-token.mjs open <repository>               SOURCE_SEALED_TOKEN, SOURCE_HANDOVER_KEY (PEM)   → token on stdout
 import { constants, createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, privateDecrypt, publicEncrypt, randomBytes } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const TOKEN = /^ghs_[A-Za-z0-9._-]{16,1020}$/;
@@ -22,12 +23,12 @@ function binding(repository, env) {
   return Buffer.from(`source-token-v1\n${repository}\n${run}\n${attempt}`);
 }
 
-export function seal(token, repository, env, publicKeyPem) {
+export function seal(token, repository, env, publicKey) {
   if (!TOKEN.test(token ?? "")) throw new Error("read token has an unexpected form");
   const key = randomBytes(32), iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv).setAAD(binding(repository, env));
   const text = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
-  return ["v1", publicEncrypt(oaep(strong(createPublicKey(publicKeyPem))), key), iv, cipher.getAuthTag(), text]
+  return ["v1", publicEncrypt(oaep(strong(typeof publicKey === "string" ? createPublicKey(publicKey) : publicKey)), key), iv, cipher.getAuthTag(), text]
     .map((part) => (typeof part === "string" ? part : part.toString("base64url"))).join(".");
 }
 
@@ -43,12 +44,18 @@ export function open(sealed, repository, env, privateKeyPem) {
   return token;
 }
 
+export function handoverKey(component) {
+  const file = /^[a-z0-9-]+$/.test(component) ? new URL(`../config/source-handover/${component}.pem`, import.meta.url) : undefined;
+  if (!file || !existsSync(file)) throw new Error("handover key for this component is missing");
+  return createPublicKey(readFileSync(file, "utf8"));
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
-  const [mode, repository, ...rest] = process.argv.slice(2);
+  const [mode, repository, component, ...rest] = process.argv.slice(2);
   const env = process.env;
   try {
-    if (rest.length || !["seal", "open"].includes(mode)) throw new Error("usage: source-token.mjs seal|open <repository>");
-    const publicKey = () => Buffer.from(readFileSync(new URL("../config/source-handover-public-key.b64", import.meta.url), "utf8").trim(), "base64");
+    if (rest.length || !["seal", "open"].includes(mode) || (mode === "seal") !== (component !== undefined)) throw new Error("usage: source-token.mjs seal <repository> <component> | open <repository>");
+    const publicKey = () => handoverKey(component);
     process.stdout.write(mode === "seal" ? seal(env.SOURCE_READ_TOKEN, repository, env, publicKey()) : open(env.SOURCE_SEALED_TOKEN, repository, env, env.SOURCE_HANDOVER_KEY ?? ""));
   } catch (error) {
     // Only our own wording: library errors could describe the input.

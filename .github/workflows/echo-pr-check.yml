@@ -29,6 +29,7 @@ jobs:
     uses: ./.github/workflows/source-access.yml
     with:
       repository: git@github.com:Subunit-UG/echo-server.git
+      consumer: echo
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
 
@@ -36,7 +37,7 @@ jobs:
     name: Echo server contracts
     needs: access
     runs-on: ubuntu-24.04
-    environment: source-use
+    environment: source-use-echo
     timeout-minutes: 15
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}

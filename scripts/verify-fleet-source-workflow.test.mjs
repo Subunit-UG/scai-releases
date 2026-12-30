@@ -36,8 +36,10 @@ const extra = (value) => `      - name: Zusatz\n        env:\n          X: ${val
 for (const [name, before, after, message] of [
   ["access to another repository", "repository: git@github.com:Subunit-UG/infra-atlas.git\n", "repository: git@github.com:Subunit-UG/infra-auth.git\n", /atlas: access-atlas: access must be limited/],
   ["another way to issue access", "uses: ./.github/workflows/source-access.yml\n", "uses: ./.github/workflows/other.yml\n", /atlas: access-atlas: access must be limited/],
-  ["a job outside the protected environment", "    environment: source-use\n", "", /atlas: the checkout job must run in the protected environment/],
-  ["a job in the issuing environment", "    environment: source-use\n", "    environment: source-read\n", /atlas: the checkout job must run in the protected environment/],
+  ["a job outside the protected environment", "    environment: source-use-atlas\n", "", /atlas: the checkout job must run in the protected environment/],
+  ["a job in the issuing environment", "    environment: source-use-atlas\n", "    environment: source-read\n", /atlas: the checkout job must run in the protected environment/],
+  ["a job in the environment of another component", "    environment: source-use-atlas\n", "    environment: source-use-subunit-auth\n", /atlas: the checkout job must run in the protected environment/],
+  ["a token sealed for another component", "      consumer: atlas\n", "      consumer: echo\n", /atlas: access-atlas: access must be limited/],
   ["a job that does not wait", "    needs: access-atlas\n", "    needs: preflight\n", /atlas: access-atlas: the checkout job must wait/],
   ["the token of another source", "needs.access-atlas.outputs.sealed", "needs.access-auth.outputs.sealed", /atlas: access-atlas: the sealed token may only reach/],
   ["the sealed token in a second step", extraStep, extra("${{ needs.access-atlas.outputs.sealed }}"), /may only reach its checkout step/],

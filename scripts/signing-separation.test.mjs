@@ -156,7 +156,8 @@ test("notch-build.yml Gegenprobe: Store-Weg ohne die eingebettete App, anderes T
 
 // Lesezugang des Notch-Baus: je Quelle ein eigener Ausstell-Job, der Bau sieht nur versiegelte Tokens und nie den App-Schlüssel.
 for (const [title, from, to, message] of [
-  ["Bau-Job ohne geschützte Umgebung", "    environment: source-use\n", "", /protected environment source-use/],
+  ["Bau-Job ohne geschützte Umgebung", "    environment: source-use-subunit-notch\n", "", /protected environment source-use/],
+  ["Token für eine andere Komponente versiegelt", "      consumer: subunit-notch\n", "      consumer: server\n", /access-notch: access must be limited/],
   ["Zugang zu einem anderen Repo", "      repository: git@github.com:Subunit-UG/mac-notch.git\n", "      repository: git@github.com:Subunit-UG/infra-auth.git\n", /access-notch: access must be limited/],
   ["zweite Quelle auch ohne Developer-ID", "      wanted: ${{ inputs.signing == 'developer-id' }}\n", "", /access-zentrale: access must be limited/],
   ["App-Schlüssel im Bau-Job", "    outputs:\n      handover_sha256", "    env:\n      X: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}\n    outputs:\n      handover_sha256", /app key must never reach a job with private code/],

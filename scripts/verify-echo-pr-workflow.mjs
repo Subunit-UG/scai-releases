@@ -10,7 +10,7 @@ const checks = [
   ["vollstaendiger SHA ist Pflicht", /\^\[0-9a-f\]\{40\}\$/u.test(workflow)],
   ["nur Leserechte", /permissions:\s*\n\s*contents: read/u.test(workflow)],
   ["Lesezugang gilt nur für echo-server und nur für den Checkout",
-    sourceReadErrors(workflow, jobsOf(workflow).contracts ?? "", [{ access: "access", repository: sourceUrl("echo-server") }]).length === 0],
+    sourceReadErrors(workflow, jobsOf(workflow).contracts ?? "", "echo", [{ access: "access", repository: sourceUrl("echo-server") }]).length === 0],
   ["Checkout nutzt die feste Allowlist", /checkout-private-source\.sh echo git@github\.com:Subunit-UG\/echo-server\.git/u.test(workflow)],
   ["Checkout ist SHA-gebunden", /checkout-private-source\.sh echo[^\n]+"\$SOURCE_SHA"/u.test(workflow)],
   ["Third-Party-Actions sind immutable gepinnt", !/uses:\s+[^\s@]+@(?![0-9a-f]{40}(?:\s|$))/u.test(workflow)],

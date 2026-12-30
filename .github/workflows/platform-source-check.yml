@@ -39,6 +39,7 @@ jobs:
     uses: ./.github/workflows/source-access.yml
     with:
       repository: ${{ inputs.repository }}
+      consumer: ${{ inputs.component }}
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
 
@@ -46,7 +47,7 @@ jobs:
     name: Prüfung am exakten Commit
     needs: access
     runs-on: ${{ inputs.runner }}
-    environment: source-use
+    environment: source-use-${{ inputs.component }}
     timeout-minutes: 60
     env:
       COMPONENT: ${{ inputs.component }}
