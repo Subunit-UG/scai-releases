@@ -153,3 +153,17 @@ test("notch-build.yml Gegenprobe: Store-Weg ohne die eingebettete App, anderes T
   assert.notDeepEqual(signedBuildErrors("notch-build.yml", text.replaceAll("development) set -- --expect-team Y23NYAZM6M --timestamp none ;;", "development) set -- --expect-team Y23NYAZM6M --timestamp none --with zentrale ;;")), []);
   assert.notDeepEqual(signedBuildErrors("notch-build.yml", text.replace("--timestamp secure --with zentrale ;;", "--timestamp none --with zentrale ;;")), []);
 });
+
+// Lesezugang des Notch-Baus: je Quelle ein Token nur für dieses Repo, nur Lesen, nur in der geschützten Umgebung.
+for (const [title, from, to, message] of [
+  ["Bau-Job ohne geschützte Umgebung", "    environment: source-read\n", "", /only the environment for source access/],
+  ["Token für zwei Repos", "          repositories: mac-notch\n", "          repositories: mac-notch,notch-zentrale\n", /limited to mac-notch/],
+  ["Token für alle Repos", "          repositories: notch-zentrale\n", "", /limited to notch-zentrale/],
+  ["Token mit Schreibrecht", "          permission-contents: read\n", "          permission-contents: write\n", /contents read/],
+  ["Token geht an einen zweiten Schritt", "      - name: Lesetoken nur für diese Quelle holen\n", "      - name: Zusatz\n        env:\n          X: ${{ steps.source-subunit-notch.outputs.token }}\n        run: true\n      - name: Lesetoken nur für diese Quelle holen\n", /only reach its checkout step/],
+  ["alter Deploy-Key daneben", "          SOURCE_READ_TOKEN: ", "          SOURCE_DEPLOY_KEY: x\n          SOURCE_READ_TOKEN: ", /no deploy key/],
+]) test(`notch-build.yml Gegenprobe: ${title}`, () => {
+  const text = read("notch-build.yml");
+  assert.ok(text.includes(from), "Stelle fehlt");
+  assert.match(signedBuildErrors("notch-build.yml", text.replace(from, () => to)).join("\n"), message);
+});

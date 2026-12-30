@@ -1,31 +1,34 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+
+import { jobsOf } from "./signing-separation-policy.mjs";
+import { inReadEnvironment, sourceReadErrors, tokenStep } from "./source-read-token.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const call = read(".github/workflows/platform-pr-check.yml"), steps = read(".github/workflows/platform-source-check.yml");
-const checkout = read("scripts/checkout-private-source.sh"), probe = read("scripts/probe-deploy-key.sh");
+const checkout = read("scripts/checkout-private-source.sh"), probe = read(".github/workflows/deploy-key-probe.yml");
 const code = (text) => text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
 const triggers = (text) => [...code(text).split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]);
 const options = call.match(/ {8}options:\n((?: {10}- .+\n)+)/)[1].trim().split("\n").map((line) => line.replace(/^\s*- /, ""));
 const jobs = code(call).split("\njobs:\n")[1].split(/\n(?= {2}[a-z-]+:\n)/).map((text) => ({ id: text.match(/^\s*([a-z-]+):\n/)[1], text }));
 
-test("one job per component, each bound to its own repository and its own read-only key", () => {
+test("one job per component, each bound to its own repository, and only the app key is named", () => {
   assert.equal(options.length, 9);
   assert.deepEqual(jobs.map((job) => job.id), options);
-  const keys = new Set();
+  const repositories = new Set();
   for (const { id, text } of jobs) {
     assert.ok(text.includes(`    if: inputs.component == '${id}'\n`), `${id}: condition`);
     assert.ok(text.includes(`      component: ${id}\n`), `${id}: component`);
     const repository = text.match(/repository: (git@github\.com:Subunit-UG\/([a-z-]+)\.git)\n/);
-    const secrets = [...text.matchAll(/secrets\.([A-Z_]+)/g)].map((match) => match[1]);
-    assert.deepEqual(secrets, [`${id.replaceAll("-", "_").toUpperCase()}_SOURCE_DEPLOY_KEY`]);
-    keys.add(secrets[0]);
+    repositories.add(repository[2]);
     assert.ok(checkout.includes(`  ${id}:${repository[1]}) ;;\n`), `${id}: checkout allowlist`);
-    assert.ok(probe.includes(`  ${secrets[0]}:Subunit-UG/${repository[2]}) ;;\n`), `${id}: probe allowlist`);
+    assert.ok(probe.includes(`          - ${repository[2]}\n`), `${id}: daily access check`);
   }
-  assert.equal(keys.size, options.length);
-  assert.doesNotMatch(call, /secrets:\s*inherit|secrets\s*\[/);
+  assert.equal(repositories.size, options.length);
+  const named = "    secrets:\n      CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}\n";
+  assert.equal(call.split(named).length - 1, options.length);
+  assert.doesNotMatch(code(call).replaceAll(named, ""), /secrets/);
 });
 
 test("only a manual dispatch starts the check, with read permission and the SHA at the end of the title", () => {
@@ -48,7 +51,10 @@ test("private output stays suppressed, only the sealed envelope is uploaded, and
   const executed = steps.split("\n").map((line) => line.trim()).filter((line) => line.includes("bash scripts/ci/pruefung.sh"));
   assert.deepEqual(executed, ['bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh']);
   assert.doesNotMatch(code(steps), /continue-on-error|actions\/cache| cache: /);
-  assert.deepEqual([...steps.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]), ["CHECKOUT_KEY"]);
+  assert.deepEqual([...steps.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]), ["CI_READ_APP_PRIVATE_KEY"]);
+  assert.deepEqual(sourceReadErrors(steps, [{ id: "source", repository: "${{ steps.pin.outputs.repository }}" }]), []);
+  assert.ok(inReadEnvironment(steps));
+  assert.equal(at("create-github-app-token@"), source - 1, "the token is issued directly before its checkout");
   const uploads = blocks.filter((block) => block.includes("upload-artifact"));
   assert.equal(uploads.length, 1);
   assert.ok(uploads[0].includes("if: failure() && steps.checks.outcome == 'failure' && inputs.diagnostic_public_key_base64 != ''\n"));
@@ -81,4 +87,41 @@ test("full ancestry is fetched only for the three components whose tests need it
 test("only the server component also gets its main branch, as a local ref for the comparison", () => {
   assert.match(checkout, /^if \[ "\$component" = server \]; then\n  bash "\$script_dir\/run-confidential\.sh" "checkout-\$component-main" \\\n    git -C "\$destination" fetch origin \+refs\/heads\/main:refs\/pruefung\/main\nfi$/m);
   assert.equal(checkout.split("refs/pruefung/main").length, 2);
+});
+
+test("the daily check covers exactly the repositories that workflows read through the app", () => {
+  const directory = new URL("../.github/workflows/", import.meta.url), used = new Set();
+  for (const file of readdirSync(directory).filter((name) => name.endsWith(".yml") && name !== "deploy-key-probe.yml")) {
+    const text = read(`.github/workflows/${file}`);
+    if (text.includes("CI_READ_APP_ID")) for (const [, name] of text.matchAll(/^ {10}repositories: ([a-z0-9-]+)$/gm)) used.add(name);
+  }
+  for (const [, name] of call.matchAll(/repository: git@github\.com:Subunit-UG\/([a-z0-9-]+)\.git/g)) used.add(name);
+  const listed = [...probe.matchAll(/^ {10}- ([a-z0-9-]+)$/gm)].map((match) => match[1]);
+  assert.deepEqual(listed, [...used].sort());
+  for (const name of listed) assert.ok(checkout.includes(`:git@github.com:Subunit-UG/${name}.git) ;;\n`), name);
+  assert.deepEqual(triggers(probe), ["schedule", "workflow_dispatch"]);
+  assert.ok(inReadEnvironment(probe));
+  assert.ok(probe.includes(tokenStep("source", "${{ matrix.repository }}")));
+});
+
+test("every job that holds the app key runs in the protected environment and starts only by hand, by call or on schedule", () => {
+  const directory = new URL("../.github/workflows/", import.meta.url);
+  let seen = 0;
+  for (const file of readdirSync(directory).filter((name) => name.endsWith(".yml"))) {
+    const text = read(`.github/workflows/${file}`);
+    if (!text.includes("secrets.CI_READ_APP_PRIVATE_KEY")) continue;
+    for (const name of triggers(text)) assert.ok(["workflow_dispatch", "workflow_call", "schedule"].includes(name), `${file}: ${name}`);
+    for (const [job, body] of Object.entries(jobsOf(text))) {
+      if (!body.includes("secrets.CI_READ_APP_PRIVATE_KEY")) continue;
+      if (file === "platform-pr-check.yml") {
+        assert.match(body, /^ {4}uses: \.\/\.github\/workflows\/platform-source-check\.yml$/m, `${file}: ${job}`);
+        assert.doesNotMatch(body, /^ {4}(?:steps|runs-on|environment):/m, `${file}: ${job}`);
+        continue;
+      }
+      seen += 1;
+      assert.ok(inReadEnvironment(body), `${file}: ${job}`);
+      assert.equal(body.split("create-github-app-token@").length, body.split("          permission-contents: read\n").length, `${file}: ${job}: read-only`);
+    }
+  }
+  assert.equal(seen, 12);
 });

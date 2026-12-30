@@ -81,6 +81,7 @@ jobs:
   build:
     name: Notch bauen (ohne Signier-Identitaet)
     runs-on: macos-latest
+    environment: source-read
     timeout-minutes: 60
     outputs:
       handover_sha256: ${{ steps.handover.outputs.sha256 }}
@@ -97,15 +98,34 @@ jobs:
           set -euo pipefail
           bash gate/scripts/check-signed-build-request.sh notch
 
+      - name: Lesetoken nur für diese Quelle holen
+        id: source-subunit-notch
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
+        with:
+          app-id: ${{ vars.CI_READ_APP_ID }}
+          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+          owner: Subunit-UG
+          repositories: mac-notch
+          permission-contents: read
       - name: Notch exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.NOTCH_SOURCE_DEPLOY_KEY }}
+          SOURCE_READ_TOKEN: ${{ steps.source-subunit-notch.outputs.token }}
         run: bash gate/scripts/checkout-private-source.sh subunit-notch git@github.com:Subunit-UG/mac-notch.git "$SOURCE_SHA"
 
+      - name: Lesetoken nur für diese Quelle holen
+        id: source-notch-zentrale
+        if: inputs.signing == 'developer-id'
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
+        with:
+          app-id: ${{ vars.CI_READ_APP_ID }}
+          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+          owner: Subunit-UG
+          repositories: notch-zentrale
+          permission-contents: read
       - name: Notch-Zentrale exakt und read-only auschecken
         if: inputs.signing == 'developer-id'
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ZENTRALE_SOURCE_DEPLOY_KEY }}
+          SOURCE_READ_TOKEN: ${{ steps.source-notch-zentrale.outputs.token }}
         run: bash gate/scripts/checkout-private-source.sh notch-zentrale git@github.com:Subunit-UG/notch-zentrale.git "$ZENTRALE_SHA"
 
       - name: Checkout-Credentials vor dem Bau entfernen

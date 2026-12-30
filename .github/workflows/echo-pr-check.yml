@@ -27,6 +27,7 @@ jobs:
   contracts:
     name: Echo server contracts
     runs-on: ubuntu-24.04
+    environment: source-read
     timeout-minutes: 15
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
@@ -49,9 +50,18 @@ jobs:
         with:
           python-version: "3.10"
 
+      - name: Lesetoken nur für diese Quelle holen
+        id: source-echo
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2, immutable
+        with:
+          app-id: ${{ vars.CI_READ_APP_ID }}
+          private-key: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
+          owner: Subunit-UG
+          repositories: echo-server
+          permission-contents: read
       - name: Echo exakt und read-only auschecken
         env:
-          SOURCE_DEPLOY_KEY: ${{ secrets.ECHO_SOURCE_DEPLOY_KEY }}
+          SOURCE_READ_TOKEN: ${{ steps.source-echo.outputs.token }}
         run: bash gate/scripts/checkout-private-source.sh echo git@github.com:Subunit-UG/echo-server.git "$SOURCE_SHA"
 
       - name: Testabhaengigkeiten installieren

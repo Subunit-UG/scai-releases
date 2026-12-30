@@ -5,6 +5,8 @@
 // nicht in der Umgebung `release`.
 // signedBuildErrors(name, text): die genaue Form der zweistufigen Workflows (build, sign).
 
+import { inReadEnvironment, sourceReadErrors } from "./source-read-token.mjs";
+
 const SIGNING_SECRET = /secrets\.(?:APPLE_[A-Z0-9_]+|WINDOWS_CERTIFICATE[A-Z0-9_]*|AZURE_[A-Z0-9_]+|[A-Z0-9_]*SIGNING[A-Z0-9_]*|RELEASE_HANDOVER_PRIVATE_KEY)\b|secrets: *inherit|toJSON\( *secrets *\)|secrets\[/;
 const PRIVATE_SOURCE = /secrets\.[A-Z0-9_]*SOURCE_DEPLOY_KEY\b|secrets\.[A-Z0-9_]*READ_APP_PRIVATE_KEY\b|checkout-private-source\.sh(?! --cleanup-credentials)|working-directory: private\/|run-confidential\.sh|\bprivate\/[a-z]/;
 const RELEASE_ENVIRONMENT = /^ {4}environment: release$/m;
@@ -43,7 +45,12 @@ const NOTCH_WAYS = `          case "$SIGNING" in
 export const SIGNED_BUILDS = {
   "notch-build.yml": {
     product: "notch",
-    buildSecrets: ["NOTCH_SOURCE_DEPLOY_KEY", "ZENTRALE_SOURCE_DEPLOY_KEY"],
+    buildSecrets: ["CI_READ_APP_PRIVATE_KEY"],
+    buildEnvironment: "source-read",
+    sources: [
+      { id: "source-subunit-notch", repository: "mac-notch" },
+      { id: "source-notch-zentrale", repository: "notch-zentrale", condition: "inputs.signing == 'developer-id'" },
+    ],
     unsigned: ["NOTCH_SIGN_ID=- \\\n", "ZENTRALE_SIGN_ID=- "],
     signSecrets: [
       "APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_DEVID_CERTIFICATE", "APPLE_DEVID_CERTIFICATE_PASSWORD",
@@ -92,9 +99,14 @@ export function signedBuildErrors(name, text) {
   // grep -q endet beim ersten Treffer; schreibt das Programm davor noch, bricht es ab und der Treffer zaehlt als Fehlschlag.
   need(!/\|\s*grep\s+(?:-[A-Za-z]*q|--quiet)/.test(text), "no search with grep -q behind a pipe");
 
-  // Bau-Job: nur Quellzugang, keine Umgebung, keine Signier-Identitaet.
+  // Bau-Job: nur Quellzugang, keine Umgebung ausser der fuer den Lesezugang, keine Signier-Identitaet.
   need(same(secretsOf(build), spec.buildSecrets), "build job: only the source-access secrets");
-  need(!/^\s+environment:/m.test(build), "build job: no environment");
+  if (spec.buildEnvironment) {
+    need(spec.buildEnvironment === "source-read" && inReadEnvironment(build), "build job: only the environment for source access");
+    for (const error of sourceReadErrors(build, spec.sources)) need(false, `build job: ${error}`);
+  } else {
+    need(!/^\s+environment:/m.test(build), "build job: no environment");
+  }
   need(!/notarytool|security (create|unlock|import)|load-signing-identity|resign-app-bundle|open-build-handover/.test(build), "build job: no signing tool");
   for (const marker of spec.unsigned) need(build.includes(marker), "build job: builds without a signing identity");
   need(!/_SIGN_ID="?\$/.test(build), "build job: no signing identity passed to the build");

@@ -31,9 +31,30 @@ test("public caches and artifacts are rejected", () => {
   assert.match(validateFleetSourceWorkflow(uploaded, helper).join("\n"), /must not upload public artifacts/);
 });
 
-test("one shared deploy key cannot replace repository-specific keys", () => {
-  const unsafe = workflow.replaceAll("ATLAS_SOURCE_DEPLOY_KEY", "U1_CHAT_SOURCE_DEPLOY_KEY");
-  assert.match(validateFleetSourceWorkflow(unsafe, helper).join("\n"), /distinct secret/);
+for (const [name, before, after, message] of [
+  ["a token for a second repository", "repositories: infra-atlas\n", "repositories: infra-atlas,infra-auth\n", /atlas: source-atlas: read token must be limited/],
+  ["a token for the whole organisation", "          repositories: infra-atlas\n", "", /atlas: source-atlas: read token must be limited/],
+  ["a token with write access", "permission-contents: read\n", "permission-contents: write\n", /read token must be limited/],
+  ["a token without a permission limit", "          permission-contents: read\n", "", /read token must be limited/],
+  ["a job outside the protected environment", "    environment: source-read\n", "", /protected environment source-read/],
+  ["the token in a second step", "      - name: Temporären privaten Checkout entfernen\n", "      - name: Zusatz\n        env:\n          X: ${{ steps.source-atlas.outputs.token }}\n        run: true\n      - name: Temporären privaten Checkout entfernen\n", /may only reach its checkout step/],
+  ["the app key in a second step", "      - name: Temporären privaten Checkout entfernen\n", "      - name: Zusatz\n        env:\n          X: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}\n        run: true\n      - name: Temporären privaten Checkout entfernen\n", /app key may only be bound/],
+  ["a deploy key next to the app", "          SOURCE_READ_TOKEN: ${{ steps.source-atlas.outputs.token }}\n", "          SOURCE_READ_TOKEN: ${{ steps.source-atlas.outputs.token }}\n          SOURCE_DEPLOY_KEY: ${{ secrets.ATLAS_SOURCE_DEPLOY_KEY }}\n", /no deploy key next to the read app/],
+]) test(`Fleet source access rejects ${name}`, () => {
+  const at = workflow.indexOf("\n  atlas:\n");
+  const unsafe = workflow.slice(0, at) + workflow.slice(at).replace(before, () => after);
+  assert.notEqual(unsafe, workflow);
+  assert.match(validateFleetSourceWorkflow(unsafe, helper).join("\n"), message);
+});
+
+for (const [name, before, after, message] of [
+  ["a token left in the environment", "unset SOURCE_READ_TOKEN SOURCE_BASE_SHA\n", "true\n", /must not pass the read token on/],
+  ["an unchecked revocation", 'if [ "$revoked" != 204 ]; then', "if false; then", /must revoke the read token/],
+  ["foreign Git credentials", "GIT_CONFIG_NOSYSTEM=1 ", "", /isolate Git from other credentials/],
+]) test(`Fleet checkout rejects ${name}`, () => {
+  const unsafe = helper.replace(before, after);
+  assert.notEqual(unsafe, helper);
+  assert.match(validateFleetSourceWorkflow(workflow, unsafe).join("\n"), message);
 });
 
 test("private test output cannot bypass the confidential runner", () => {
