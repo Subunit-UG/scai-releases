@@ -19,6 +19,15 @@ on:
         required: false
         default: ubuntu-24.04
         type: string
+      # Several runners can share one check: this one takes part "part" of "parts". Empty: one runner checks everything.
+      part:
+        required: false
+        default: ""
+        type: string
+      parts:
+        required: false
+        default: ""
+        type: string
       diagnostic_public_key_base64:
         required: false
         default: ""
@@ -84,6 +93,7 @@ jobs:
         id: checks
         shell: bash
         env:
+          PRUEFUNG_TEIL: ${{ inputs.part != '' && format('{0}/{1}', inputs.part, inputs.parts) || '' }}
           SCAI_ENCRYPTED_DIAGNOSTIC_PUBLIC_KEY_BASE64: ${{ inputs.diagnostic_public_key_base64 }}
           SCAI_ENCRYPTED_DIAGNOSTIC_PATH: ${{ inputs.diagnostic_public_key_base64 != '' && format('{0}/platform-diagnostic.json', runner.temp) || '' }}
         run: |
@@ -93,13 +103,14 @@ jobs:
             echo "::error::Dieser Commit hat noch kein Prüfskript."
             exit 66
           fi
-          bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh
+          bash "$GITHUB_WORKSPACE/gate/scripts/run-limited.sh" \
+            bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh
           echo "PASS $COMPONENT-checks (source-sha=$SOURCE_SHA)"
       - name: Verschlüsselte Diagnostik sichern
         if: failure() && steps.checks.outcome == 'failure' && inputs.diagnostic_public_key_base64 != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, immutable
         with:
-          name: ${{ inputs.component }}-encrypted-diagnostic-${{ inputs.source_sha }}
+          name: ${{ inputs.component }}-encrypted-diagnostic-${{ inputs.source_sha }}${{ inputs.part != '' && format('-{0}', inputs.part) || '' }}
           path: ${{ runner.temp }}/platform-diagnostic.json
           if-no-files-found: error
           retention-days: 1
