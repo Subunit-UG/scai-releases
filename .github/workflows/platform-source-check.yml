@@ -103,7 +103,8 @@ jobs:
             echo "::error::Dieser Commit hat noch kein Prüfskript."
             exit 66
           fi
-          bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh
+          bash "$GITHUB_WORKSPACE/gate/scripts/run-limited.sh" \
+            bash "$GITHUB_WORKSPACE/gate/scripts/run-confidential.sh" "$COMPONENT-checks" bash scripts/ci/pruefung.sh
           echo "PASS $COMPONENT-checks (source-sha=$SOURCE_SHA)"
       - name: Verschlüsselte Diagnostik sichern
         if: failure() && steps.checks.outcome == 'failure' && inputs.diagnostic_public_key_base64 != ''
