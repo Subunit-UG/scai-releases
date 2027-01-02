@@ -125,14 +125,21 @@ jobs:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
       SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}
   server:
-    name: server
+    name: server ${{ matrix.part }}
     if: inputs.component == 'server'
+    # Three runners share this check, each with its own read token. Every part reports its own result.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2", "3"]
     uses: ./.github/workflows/platform-source-check.yml
     with:
       component: server
       repository: git@github.com:Subunit-UG/infra-server.git
       source_sha: ${{ inputs.source_sha }}
       diagnostic_public_key_base64: ${{ inputs.diagnostic_public_key_base64 }}
+      part: ${{ matrix.part }}
+      parts: "3"
     secrets:
       CI_READ_APP_PRIVATE_KEY: ${{ secrets.CI_READ_APP_PRIVATE_KEY }}
       SOURCE_HANDOVER_PRIVATE_KEY: ${{ secrets.SOURCE_HANDOVER_PRIVATE_KEY }}

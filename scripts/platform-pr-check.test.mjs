@@ -70,6 +70,20 @@ test("the runner is a fixed hosted image, chosen by the calling job and never by
   assert.doesNotMatch(code(call).split("\njobs:\n")[0], /runner/);
 });
 
+test("only the server check is shared: every part runs, reports and uploads on its own", () => {
+  const shared = jobs.filter((job) => /^ {4}strategy:$|^ {6}parts?: /m.test(job.text));
+  assert.deepEqual(shared.map((job) => job.id), ["server"]);
+  const parts = JSON.parse(shared[0].text.match(/^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}part: (\[.+\])$/m)[1]);
+  assert.ok(parts.length > 1);
+  assert.deepEqual(parts, parts.map((_, index) => String(index + 1)));
+  assert.ok(shared[0].text.includes(`      part: \${{ matrix.part }}\n      parts: "${parts.length}"\n`));
+  assert.ok(shared[0].text.includes("    name: server ${{ matrix.part }}\n"));
+  assert.match(steps, /^ {6}part:\n {8}required: false\n {8}default: ""\n/m);
+  assert.match(steps, /^ {6}parts:\n {8}required: false\n {8}default: ""\n/m);
+  assert.ok(steps.includes("          PRUEFUNG_TEIL: ${{ inputs.part != '' && format('{0}/{1}', inputs.part, inputs.parts) || '' }}\n"));
+  assert.ok(steps.includes("encrypted-diagnostic-${{ inputs.source_sha }}${{ inputs.part != '' && format('-{0}', inputs.part) || '' }}\n"));
+});
+
 test("inputs reach the shell only as environment variables", () => {
   const scripts = steps.split("\n        run: ").slice(1).map((rest) => rest.split(/\n {6}- name: /)[0]);
   assert.ok(scripts.length >= 4);
